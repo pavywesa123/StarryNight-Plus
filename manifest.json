@@ -1,22 +1,13 @@
 {
-  "name": "StarryNight / Repair New Version",
-  "description": "Versión reparada y optimizada de StarryNight por carlitos999yt: disco giratorio adaptativo sin cortes, lluvia de estrellas clásica y parpadeo original, contracción sincronizada del panel y compatibilidad total con letras.",
+  "name": "StarryNight Plus",
+  "description": "StarryNight with realistic meteors, aurora, album-colour sky, beat-reactive stars, center play bar and a settings panel.",
   "preview": "images/base.png",
   "readme": "README.md",
   "usercss": "user.css",
   "schemes": "color.ini",
-  "include": [
-    "https://carlitos999yt.github.io/StarryNight-Repair-New-Version/theme.js"
-  ],
+  "include": ["https://github.com/pavywesa123/StarryNight-Plus/blob/main/theme.js"],
   "authors": [
-    {
-      "name": "Brandon Chen, Julissa Laignelet (Original), carlitos999yt (Repair New Version)",
-      "url": "https://github.com/carlitos999yt"
-    }
+    { "name": "Brandon Chen, Julissa Laignelet (original), carlitos999yt (repair), YOUR NAME", "url": "https://github.com/YOUR-USERNAME" }
   ],
-  "tags": [
-    "latest",
-    "repaired",
-    "carlitos999yt"
-  ]
+  "tags": ["latest", "animated", "aurora"]
 }
