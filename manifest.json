@@ -1,13 +1,15 @@
 {
   "name": "StarryNight Plus",
   "description": "StarryNight with realistic meteors, aurora, album-colour sky, beat-reactive stars, center play bar and a settings panel.",
-  "preview": "images/base.png",
+  "preview": "base.png",
   "readme": "README.md",
   "usercss": "user.css",
   "schemes": "color.ini",
-  "include": ["https://github.com/pavywesa123/StarryNight-Plus/blob/main/theme.js"],
+  "include": ["https://pavywesa123.github.io/StarryNight-Plus/theme.js"],
   "authors": [
-    { "name": "Brandon Chen, Julissa Laignelet (original), carlitos999yt (repair), YOUR NAME", "url": "https://github.com/YOUR-USERNAME" }
+    { "name": "pavywesa123", "url": "https://github.com/pavywesa123" },
+    { "name": "carlitos999yt (repair)", "url": "https://github.com/carlitos999yt" },
+    { "name": "Brandon Chen, Julissa Laignelet (original StarryNight)", "url": "https://github.com/spicetify/spicetify-themes" }
   ],
   "tags": ["latest", "animated", "aurora"]
 }

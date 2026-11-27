@@ -1,4 +1,4 @@
-# StarryNight / Repair New Version (improved)
+# StarryNight Plus
 
 A repaired + upgraded StarryNight theme for modern Spotify (Spicetify).
 
@@ -27,13 +27,12 @@ A repaired + upgraded StarryNight theme for modern Spotify (Spicetify).
 spicetify config current_theme StarryNight color_scheme Base inject_theme_js 1
 spicetify apply
 ```
-Copy this folder into your Spicetify `Themes` folder as `StarryNight` first.
-
-> Note: `manifest.json` → `include` still points at carlitos999yt's hosted theme.js. If you install through Marketplace from your own repo, point it at your own copy or you'll get the old script.
+Copy this folder into your Spicetify `Themes` folder as `StarryNight` first. Or just install **StarryNight Plus** from the Spicetify Marketplace.
 
 Console helpers: `StarryNight.set('layout','classic')`, `StarryNight.meteor(true)` (fireball).
 
 ## Credits
+- StarryNight Plus: pavywesa123
 - Original theme: Brandon Chen & Julissa Laignelet
 - Shooting star idea: Delroy Prithvi (Pure CSS Shooting Star)
 - Repair: carlitos999yt
