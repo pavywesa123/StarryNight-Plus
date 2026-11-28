@@ -16,6 +16,9 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
 
   const html = document.documentElement;
+  const CSS_VERSION = 25;
+  // where this script was loaded from (Marketplace: GitHub Pages; manual install: a local file)
+  const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   html.dataset.snLayout = settings.layout;
 html.classList.toggle('sn-lite', !!settings.lowLag);
 html.classList.toggle('sn-glass', !!settings.glass);
@@ -1348,6 +1351,47 @@ html.classList.toggle('sn-glass', !!settings.glass);
     cleanups.push(() => mo.disconnect());
   }
 
+  // ---------- CSS self-check ----------
+  // The Marketplace can keep serving an old copy of user.css even when theme.js is new.
+  // 1) the menu style lives here in the code, so it always works;
+  // 2) if the loaded CSS is older than this code, fetch the current CSS from the same place
+  //    theme.js came from and switch the old copy off.
+  let cssInfo = 'checking';
+  const INLINE_CSS = `
+.sn-glass-menu {
+  background: linear-gradient(180deg, rgba(var(--spice-rgb-sidebar-alt, 0,0,0), 0.84), rgba(var(--spice-rgb-sidebar, 20,43,68), 0.88)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  backdrop-filter: blur(16px) saturate(140%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.08) !important;
+}
+.sn-glass-menu ul[role="menu"], .sn-glass-menu [role="menu"] { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; }`;
+  function cssSelfCheck() {
+    if (!document.getElementById('sn-inline-css')) {
+      const st = document.createElement('style');
+      st.id = 'sn-inline-css';
+      st.textContent = INLINE_CSS;
+      document.head.appendChild(st);
+    }
+    const sheets = [...document.styleSheets];
+    const has = (sh, txt) => { try { return [...sh.cssRules].some((r) => r.cssText.indexOf(txt) >= 0); } catch (e) { return false; } };
+    const marker = '.sn-css-v' + CSS_VERSION;
+    if (sheets.some((sh) => has(sh, marker))) { cssInfo = 'current (v' + CSS_VERSION + ')'; return; }
+    const stale = sheets.filter((sh) => sh.ownerNode && sh.ownerNode.id !== 'sn-inline-css' && has(sh, 'starrynight-bg-container'));
+    if (!/^https?:/.test(SCRIPT_SRC)) { cssInfo = stale.length ? 'old CSS (local install, reinstall the theme)' : 'no theme CSS found'; return; }
+    const url = SCRIPT_SRC.replace(/theme\.js.*$/, 'user.css') + '?v=' + CSS_VERSION + '&t=' + Date.now();
+    cssInfo = 'old CSS found, downloading current';
+    fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((text) => {
+      if (text.indexOf(marker) < 0) { cssInfo = 'downloaded CSS is not v' + CSS_VERSION + ' yet (GitHub still updating?)'; return; }
+      let st = document.getElementById('sn-fresh-css');
+      if (!st) { st = document.createElement('style'); st.id = 'sn-fresh-css'; document.head.appendChild(st); }
+      st.textContent = text;
+      stale.forEach((sh) => { sh.disabled = true; });
+      cssInfo = 'replaced old CSS with v' + CSS_VERSION;
+    }).catch((e) => { cssInfo = 'could not download current CSS: ' + e.message + ' (menu fix still active)'; });
+  }
+
   // ---------- glass background for the profile dropdown ----------
   // Spotify's class names for this dropdown change between versions, so we find it by our own
   // "StarryNight settings" item (which is always in it) and mark the box around it.
@@ -1581,6 +1625,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
 
   // start every part independently so one failure can't take the rest down
   const safe = (name, fn) => { try { fn(); } catch (e) { (window.__snErrors = window.__snErrors || []).push(name + ': ' + (e && e.stack || e)); console.error('[StarryNight]', name, e); } };
+  safe('css check', () => setTimeout(cssSelfCheck, 300));
   safe('markers', startTagger);
   safe('menu glass', startMenuGlass);
   safe('menu', setupMenu);
@@ -1611,7 +1656,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     get settings() { return { ...settings }; },
     debug() {
       const info = {
-        version: 'sn-24', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-25', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
@@ -1620,6 +1665,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
         perf: sky ? sky.perfInfo() : '-',
         resting: resting(),
         profileMenu: menuInfo,
+        css: cssInfo,
         shootingStars: sky ? sky.spawned() : 0,
         playerReady: !!(window.Spicetify && Spicetify.Player && Spicetify.Player.data),
       };
