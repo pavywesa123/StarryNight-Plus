@@ -1348,6 +1348,50 @@ html.classList.toggle('sn-glass', !!settings.glass);
     cleanups.push(() => mo.disconnect());
   }
 
+  // ---------- glass background for the profile dropdown ----------
+  // Spotify's class names for this dropdown change between versions, so we find it by our own
+  // "StarryNight settings" item (which is always in it) and mark the box around it.
+  const MENU_TEXT = 'StarryNight settings';
+  let menuInfo = 'not opened yet';
+  function findProfileMenu() {
+    const appRoot = document.querySelector('.Root__top-container');
+    for (const top of document.body.children) {
+      if ((appRoot && top.contains(appRoot)) || top.matches('script, style, .sn-dock, .sn-settings, .sn-zen')) continue;
+      if (!top.textContent || top.textContent.indexOf(MENU_TEXT) < 0) continue;
+      const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+      let item = null;
+      while (walker.nextNode()) { if (walker.currentNode.nodeValue.trim() === MENU_TEXT) { item = walker.currentNode.parentElement; break; } }
+      if (!item) continue;
+      // climb to the largest box that is still dropdown-sized (not a full-screen layer)
+      let box = null;
+      const maxW = window.innerWidth * 0.7, maxH = window.innerHeight * 0.98;
+      for (let e = item.parentElement; e && e !== document.body; e = e.parentElement) {
+        const r = e.getBoundingClientRect();
+        if (r.width > maxW || r.height > maxH) break;
+        if (r.width > 120 && r.height > 120) box = e;
+      }
+      if (box && !box.classList.contains('sn-glass-menu')) {
+        box.classList.add('sn-glass-menu');
+        menuInfo = 'styled: ' + box.tagName.toLowerCase() + (box.className && typeof box.className === 'string' ? '.' + box.className.trim().split(/\s+/).slice(0, 3).join('.') : '');
+      } else if (!box) menuInfo = 'found the item but no suitable box';
+    }
+  }
+  let menuPending = false;
+  function startMenuGlass() {
+    const mo = new MutationObserver((recs) => {
+      if (menuPending) return;
+      for (const r of recs) {
+        const t = r.target;
+        if (t.closest && t.closest('.Root__top-container, .sn-dock, .sn-settings, .sn-zen')) continue; // ignore the app itself (scrolling etc.)
+        menuPending = true;
+        requestAnimationFrame(() => { menuPending = false; try { findProfileMenu(); } catch (e) {} });
+        return;
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    cleanups.push(() => mo.disconnect());
+  }
+
   // ---------- layout + menu ----------
   let sky = null;
   function applyLayout() {
@@ -1533,6 +1577,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
   // start every part independently so one failure can't take the rest down
   const safe = (name, fn) => { try { fn(); } catch (e) { (window.__snErrors = window.__snErrors || []).push(name + ': ' + (e && e.stack || e)); console.error('[StarryNight]', name, e); } };
   safe('markers', startTagger);
+  safe('menu glass', startMenuGlass);
   safe('menu', setupMenu);
   safe('zen button', setupZenButton);
   safe('play state', watchPlayState);
@@ -1561,7 +1606,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     get settings() { return { ...settings }; },
     debug() {
       const info = {
-        version: 'sn-22', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-23', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
@@ -1569,6 +1614,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
         drops: sky ? sky.dropsInfo() : '-',
         perf: sky ? sky.perfInfo() : '-',
         resting: resting(),
+        profileMenu: menuInfo,
         shootingStars: sky ? sky.spawned() : 0,
         playerReady: !!(window.Spicetify && Spicetify.Player && Spicetify.Player.data),
       };

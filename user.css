@@ -1119,6 +1119,22 @@ ul[role="menu"] {
   border-radius: 12px !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.08) !important;
 }
+/* profile dropdown (found by theme.js via our own menu item) */
+.sn-glass-menu {
+  background: linear-gradient(180deg, rgba(var(--spice-rgb-sidebar-alt, 0,0,0), 0.84), rgba(var(--spice-rgb-sidebar, 20,43,68), 0.88)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.08) !important;
+}
+.sn-glass-menu ul[role="menu"],
+.sn-glass-menu [role="menu"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
 /* the tippy wrapper around the menu shouldn't add its own box */
 [data-tippy-root] > .tippy-box,
 #context-menu .tippy-box {
