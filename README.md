@@ -113,4 +113,3 @@ StarryNight Plus is designed to be easy on the eyes for long listening sessions:
 - **Repair**: carlitos999yt
 - **Original StarryNight**: Brandon Chen & Julissa Laignelet ([spicetify-themes](https://github.com/spicetify/spicetify-themes))
 - **Original shooting star idea**: Delroy Prithvi (Pure CSS Shooting Star)
-- //k

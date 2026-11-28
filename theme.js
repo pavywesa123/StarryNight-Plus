@@ -1354,42 +1354,47 @@ html.classList.toggle('sn-glass', !!settings.glass);
   const MENU_TEXT = 'StarryNight settings';
   let menuInfo = 'not opened yet';
   function findProfileMenu() {
-    const appRoot = document.querySelector('.Root__top-container');
-    for (const top of document.body.children) {
-      if ((appRoot && top.contains(appRoot)) || top.matches('script, style, .sn-dock, .sn-settings, .sn-zen')) continue;
-      if (!top.textContent || top.textContent.indexOf(MENU_TEXT) < 0) continue;
-      const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
-      let item = null;
-      while (walker.nextNode()) { if (walker.currentNode.nodeValue.trim() === MENU_TEXT) { item = walker.currentNode.parentElement; break; } }
-      if (!item) continue;
-      // climb to the largest box that is still dropdown-sized (not a full-screen layer)
-      let box = null;
-      const maxW = window.innerWidth * 0.7, maxH = window.innerHeight * 0.98;
-      for (let e = item.parentElement; e && e !== document.body; e = e.parentElement) {
-        const r = e.getBoundingClientRect();
-        if (r.width > maxW || r.height > maxH) break;
-        if (r.width > 120 && r.height > 120) box = e;
-      }
-      if (box && !box.classList.contains('sn-glass-menu')) {
-        box.classList.add('sn-glass-menu');
-        menuInfo = 'styled: ' + box.tagName.toLowerCase() + (box.className && typeof box.className === 'string' ? '.' + box.className.trim().split(/\s+/).slice(0, 3).join('.') : '');
-      } else if (!box) menuInfo = 'found the item but no suitable box';
+    // find our own item anywhere on the page (fast, built-in XPath search)
+    const res = document.evaluate("//*[normalize-space(text())='" + MENU_TEXT + "']", document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    let item = null;
+    for (let i = 0; i < res.snapshotLength; i++) {
+      const n = res.snapshotItem(i);
+      if (!n.closest('.sn-settings') && n.getBoundingClientRect().width > 0) { item = n; break; }
     }
+    if (!item) return false;
+    // the menu list = smallest box holding both our item and "Log out"
+    let list = item;
+    while (list.parentElement && !/Log out|Cerrar sesi|Abmelden|Se d.connecter|Sair/i.test(list.textContent)) list = list.parentElement;
+    const lr = list.getBoundingClientRect();
+    // the dropdown's outer box = the first box above the list that is positioned on top of the page
+    // (absolute/fixed) and at least as big as the list. Panels and page sections are never that.
+    let box = null;
+    for (let el = list, n = 0; el && el !== document.body && n < 12; el = el.parentElement, n++) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'absolute' && cs.position !== 'fixed') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= lr.width - 2 && r.height >= lr.height - 2 && r.width < window.innerWidth * 0.7 && r.height < window.innerHeight * 0.95) { box = el; break; }
+      if (r.width >= window.innerWidth * 0.7) break; // reached a full-screen layer: stop
+    }
+    if (!box) { box = list; menuInfo = 'no floating box found, styled the list'; }
+    if (!box.classList.contains('sn-glass-menu')) {
+      document.querySelectorAll('.sn-glass-menu').forEach((x) => x.classList.remove('sn-glass-menu'));
+      box.classList.add('sn-glass-menu');
+    }
+    const r = box.getBoundingClientRect();
+    menuInfo = 'styled ' + box.tagName.toLowerCase() + (typeof box.className === 'string' ? '.' + box.className.trim().split(/\s+/).filter((c) => c !== 'sn-glass-menu').slice(0, 2).join('.') : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    return true;
   }
-  let menuPending = false;
   function startMenuGlass() {
-    const mo = new MutationObserver((recs) => {
-      if (menuPending) return;
-      for (const r of recs) {
-        const t = r.target;
-        if (t.closest && t.closest('.Root__top-container, .sn-dock, .sn-settings, .sn-zen')) continue; // ignore the app itself (scrolling etc.)
-        menuPending = true;
-        requestAnimationFrame(() => { menuPending = false; try { findProfileMenu(); } catch (e) {} });
-        return;
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    cleanups.push(() => mo.disconnect());
+    // the dropdown only appears after a click, so look right after clicks (no cost while scrolling)
+    const onClick = () => {
+      let tries = 0;
+      const look = () => { let ok = false; try { ok = findProfileMenu(); } catch (e) { menuInfo = 'error: ' + e.message; } if (!ok && ++tries < 6) setTimeout(look, 120); };
+      setTimeout(look, 60);
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') onClick(); }, true);
+    cleanups.push(() => document.removeEventListener('click', onClick, true));
   }
 
   // ---------- layout + menu ----------
@@ -1606,7 +1611,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     get settings() { return { ...settings }; },
     debug() {
       const info = {
-        version: 'sn-23', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-24', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
