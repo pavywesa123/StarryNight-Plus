@@ -789,15 +789,23 @@ html.sn-playing .sn-dock-cover { animation-play-state: running; }
   background: rgba(255, 255, 255, 0.18);
 }
 .sn-fill {
-  position: relative; height: 4px; width: 0;
+  position: absolute; left: 0; height: 4px; width: 100%;
   border-radius: 4px;
   background: linear-gradient(90deg, rgba(var(--spice-rgb-button, 255,243,196), 0.15), var(--sn-accent));
-  transition: width 0.25s linear;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.25s linear;
 }
-.sn-bar.sn-drag .sn-fill, .sn-vol .sn-fill { transition: none; }
+.sn-kw {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none;
+  transform: translateX(0);
+  transition: transform 0.25s linear;
+}
+.sn-bar.sn-drag .sn-fill, .sn-vol .sn-fill, .sn-bar.sn-drag .sn-kw, .sn-vol .sn-kw { transition: none; }
 /* the knob is a little glowing star, like a meteor head */
 .sn-knob {
-  position: absolute; right: -5px; top: 50%;
+  position: absolute; left: -5px; top: 50%;
   width: 10px; height: 10px; margin-top: -5px;
   border-radius: 50%;
   background: radial-gradient(circle, #fff 0 30%, var(--sn-accent) 45%, transparent 72%);
@@ -891,9 +899,6 @@ html.sn-glass[data-sn-layout="classic"] [data-testid="now-playing-bar"] {
   inset: 0 0 auto 0;
   height: 62%;
   display: none;
-  opacity: 0.95;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 80%, transparent 100%);
 }
 .starrynight-bg-container .sn-aurora.sn-on { display: block; }
 .sn-aurora .sn-aur {
@@ -1102,3 +1107,25 @@ html.sn-lite .sn-zen-cover { animation: none !important; }
 }
 .sn-set-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .sn-set-reset { margin-left: auto; }
+
+/* ===== menus (profile, right-click) were see-through: dark glass background ===== */
+.main-contextMenu-menu,
+#context-menu ul[role="menu"],
+[data-tippy-root] ul[role="menu"] {
+  background: linear-gradient(180deg, rgba(var(--spice-rgb-sidebar-alt, 0,0,0), 0.97), rgba(var(--spice-rgb-sidebar, 20,43,68), 0.97)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.06) !important;
+}
+.main-contextMenu-menuItemButton:hover,
+.main-contextMenu-menuItemButton:focus-visible,
+[data-tippy-root] [role="menuitem"]:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* ===== constellations ===== */
+.starrynight-bg-container .sn-const {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}

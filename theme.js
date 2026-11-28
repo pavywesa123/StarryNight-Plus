@@ -10,7 +10,7 @@
 
   // ---------- settings ----------
   const KEY = 'starrynight:settings';
-  const DEFAULTS = { layout: 'dock', meteors: 'normal', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.6, tintStrength: 0.6, beatOffset: 0 };
+  const DEFAULTS = { layout: 'dock', meteors: 'calm', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.45, tintStrength: 0.6, beatOffset: 0, wishStar: true, constellations: true, dropStorm: true, meteorSpeed: 1, focusCalm: true };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
@@ -69,6 +69,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     const meteorCanvas = document.createElement('canvas');
     starCanvas.className = 'sn-layer';
     meteorCanvas.className = 'sn-layer';
+    meteorCanvas.style.visibility = 'hidden';
     const tints = [0, 1].map(() => { const t = document.createElement('div'); t.className = 'sn-tint'; return t; });
     const bloom = document.createElement('div');
     bloom.className = 'sn-bloom';
@@ -131,6 +132,16 @@ html.classList.toggle('sn-glass', !!settings.glass);
       out.drawImage(scratch, 0, 0);
       out.globalAlpha = 1;
       out.filter = 'none';
+      // soft top/bottom fade baked in (used to be a CSS mask = an extra GPU pass every frame)
+      const fade = out.createLinearGradient(0, 0, 0, H);
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(0.18, 'rgba(0,0,0,0.95)');
+      fade.addColorStop(0.8, 'rgba(0,0,0,0.95)');
+      fade.addColorStop(1, 'rgba(0,0,0,0)');
+      out.globalCompositeOperation = 'destination-in';
+      out.fillStyle = fade;
+      out.fillRect(0, 0, W, H);
+      out.globalCompositeOperation = 'source-over';
     }
     function auroraColours() {
       const cs = getComputedStyle(html);
@@ -264,7 +275,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
     }
 
     // ---------- meteors ----------
-    const RATES = { off: 0, calm: 9000, normal: 4200, shower: 1500 }; // mean ms between meteors
+    const RATES = { off: 0, calm: 5500, normal: 2600, shower: 750 }; // mean ms between meteors
+    const BURST = { calm: 0.1, normal: 0.15, shower: 0.3 }; // chance of a little cluster
     const meteors = [];
     let mctx = meteorCanvas.getContext('2d');
     let running = false, last = 0, timer = 0, radiant = { x: 0, y: 0 };
@@ -291,15 +303,16 @@ html.classList.toggle('sn-glass', !!settings.glass);
       let trail = mix(shoot, glow, 0.5);
       trail = mix(trail, Math.random() < 0.5 ? [190, 215, 255] : [255, 236, 205], 0.15);
       if (fireball) trail = mix(trail, Math.random() < 0.6 ? [140, 255, 185] : [255, 185, 120], 0.35);
+      if (o.color) trail = mix(o.color, [255, 255, 255], 0.2);
       const len = o.len ?? (fireball ? rand(600, 1000) : rand(220, 620)) * f * scale;
-      const speed = o.speed ?? (fireball ? rand(380, 600) : rand(550, 1150)) * scale;
+      const speed = (o.speed ?? (fireball ? rand(380, 600) : rand(550, 1150)) * scale) * clamp(settings.meteorSpeed || 1, 0.3, 3);
       return {
         x0: x, y0: y, dx, dy, len, life: len / speed, age: 0,
         width: o.width ?? (fireball ? rand(2.6, 3.4) : rand(1.1, 1.9)),
         maxTrail: (fireball ? rand(220, 320) : rand(80, 190)) * scale,
         peak: o.peak ?? (fireball ? 1.15 : rand(0.5, 1)),
         flareAt: rand(0.55, 0.8), flareAmp: Math.random() < 0.35 || fireball ? rand(0.3, 0.7) : 0,
-        head: mix([255, 255, 255], shoot, 0.35), trail,
+        head: o.color ? mix([255, 255, 255], o.color, 0.25) : mix([255, 255, 255], shoot, 0.35), trail,
         trainLife: o.noTrain ? 0 : fireball ? rand(1.2, 1.8) : rand(0.35, 0.7),
         pts: [], fireball, fragmented: !fireball, hx: x, hy: y, b: 0,
       };
@@ -308,19 +321,43 @@ html.classList.toggle('sn-glass', !!settings.glass);
     function spawn(o) {
       if (!W) return;
       meteors.push(makeMeteor(o));
-      if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+      if (!o || !o.noTrain) spawnCount++;
+      if (!running) { running = true; last = performance.now(); meteorCanvas.style.visibility = 'visible'; requestAnimationFrame(frame); }
+    }
+    // slow-PC detection: if meteor frames are consistently slow, draw them at lower resolution
+    // (soft glowing streaks look the same, the GPU does far less work)
+    let MS = 1, slowFrames = 0, fastFrames = 0, spawnCount = 0;
+    function noteFrame(dtMs) {
+      if (MS < 1) return;
+      if (dtMs > 26) slowFrames++; else fastFrames++;
+      if (slowFrames + fastFrames >= 90) {
+        if (slowFrames > 45) { MS = 0.6; sizeMeteorCanvas(); }
+        slowFrames = fastFrames = 0;
+      }
+    }
+    function sizeMeteorCanvas() {
+      meteorCanvas.width = Math.round(W * MS); meteorCanvas.height = Math.round(H * MS);
+      mctx = meteorCanvas.getContext('2d');
     }
 
     let energy = 0; // 0..1, set by the music reactor
+    let quietUntil = 0;
+    const hush = () => { quietUntil = performance.now() + 4000; };
+    window.addEventListener('wheel', hush, { passive: true, capture: true });
+    window.addEventListener('keydown', hush, { passive: true, capture: true });
+    cleanups.push(() => { window.removeEventListener('wheel', hush, true); window.removeEventListener('keydown', hush, true); });
     function schedule() {
       clearTimeout(timer);
-      const mean = (RATES[settings.meteors] || 0) / (1 + 2 * energy);
+      const playing = html.classList.contains('sn-playing');
+      const mean = (RATES[settings.meteors] || 0) / (1 + 2 * energy) * (playing ? 1 : 2.5); // calmer sky when the music is paused
       if (!mean || reduced || settings.lowLag || document.hidden) return;
       const wait = clamp(-Math.log(1 - Math.random()) * mean, 350, mean * 3.5);
       timer = setTimeout(() => {
+        // focus-friendly: no new shooting stars while you're scrolling or typing (motion at the edge of vision pulls the eyes)
+        if (settings.focusCalm && performance.now() < quietUntil) return schedule();
         spawn();
-        if (Math.random() < 0.1) { // occasional little burst
-          const n = 1 + (Math.random() < 0.4);
+        if (Math.random() < (BURST[settings.meteors] || 0.1)) { // occasional little burst
+          const n = settings.meteors === 'shower' ? 2 + ((Math.random() * 3) | 0) : 1 + (Math.random() < 0.4);
           for (let i = 0; i < n; i++) setTimeout(spawn, rand(150, 900));
         }
         schedule();
@@ -391,9 +428,10 @@ html.classList.toggle('sn-glass', !!settings.glass);
     }
 
     function frame(now) {
+      noteFrame(now - last);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      mctx.setTransform(1, 0, 0, 1, 0, 0);
+      mctx.setTransform(MS, 0, 0, MS, 0, 0);
       mctx.clearRect(0, 0, W, H);
       mctx.globalCompositeOperation = 'lighter';
       for (let i = meteors.length - 1; i >= 0; i--) {
@@ -403,15 +441,14 @@ html.classList.toggle('sn-glass', !!settings.glass);
         draw(m);
       }
       if (meteors.length) requestAnimationFrame(frame);
-      else { running = false; mctx.clearRect(0, 0, W, H); }
+      else { running = false; mctx.clearRect(0, 0, W, H); meteorCanvas.style.visibility = 'hidden'; } // idle: nothing for the GPU to draw
     }
 
     function resize() {
       W = window.innerWidth; H = window.innerHeight;
       DPR = Math.min(window.devicePixelRatio || 1, 2);
       starCanvas.width = Math.round(W * DPR); starCanvas.height = Math.round(H * DPR);
-      meteorCanvas.width = W; meteorCanvas.height = H; // soft streaks don't need hi-dpi
-      mctx = meteorCanvas.getContext('2d');
+      sizeMeteorCanvas(); // soft streaks don't need hi-dpi
       pickRadiant();
       drawStars();
     }
@@ -428,12 +465,12 @@ html.classList.toggle('sn-glass', !!settings.glass);
     const schemeTimer = setInterval(() => { const s = sigNow(); if (s !== sig) { sig = s; drawStars(); buildTwinkles(); } tintFromAlbum(); loadAudio(); }, 4000);
 
     // ---------- stars react to the music (beats + loudness) ----------
-    const audio = { uri: '', beats: [], segs: [], avgLoud: -12, i: 0, j: 0, last: -1, status: 'idle' };
+    const audio = { uri: '', beats: [], segs: [], drops: [], k: 0, avgLoud: -12, i: 0, j: 0, last: -1, status: 'idle' };
     async function loadAudio() {
       const S = window.Spicetify;
       const uri = S && S.Player && S.Player.data && (S.Player.data.item || S.Player.data.track || {}).uri;
       if (!uri || uri === audio.uri) return;
-      audio.uri = uri; audio.beats = []; audio.segs = []; audio.i = audio.j = 0; audio.last = -1;
+      audio.uri = uri; audio.beats = []; audio.segs = []; audio.drops = []; audio.i = audio.j = audio.k = 0; audio.last = -1;
       if (!S.getAudioData) { audio.status = 'getAudioData missing'; return; }
       try {
         const d = await S.getAudioData(uri);
@@ -445,13 +482,28 @@ html.classList.toggle('sn-glass', !!settings.glass);
           return { start: b.start, confidence: b.confidence, down: bars.length ? Math.abs(bars[bi] - b.start) < 0.07 : false };
         });
         audio.segs = d && d.segments || [];
+        const secs = (d && d.sections || []).filter((s) => isFinite(s.loudness));
+        const peak = secs.length ? Math.max(...secs.map((s) => s.loudness)) : 0;
+        audio.drops = [];
+        secs.forEach((s, i) => {
+          const prev = secs[i - 1];
+          if (s.start > 12 && prev && s.loudness - prev.loudness >= 2 && s.loudness >= peak - 2.5) {
+            const last = audio.drops[audio.drops.length - 1];
+            if (!last || s.start - last >= 25) audio.drops.push(s.start); // no more than one storm per 25s
+          }
+        });
+        audio.k = 0;
         const l = audio.segs.map((s) => s.loudness_max).filter((v) => isFinite(v));
         audio.avgLoud = l.length ? l.reduce((a, b) => a + b, 0) / l.length : -12;
         audio.status = audio.beats.length ? 'ok (' + audio.beats.length + ' beats)' : 'no beat data';
       } catch (e) { audio.status = 'failed: ' + (e && e.message || e); }
     }
     const find = (arr, sec) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].start < sec) lo = m + 1; else hi = m; } return lo; };
+    let lastPulse = 0;
     function pulse(strength, down) {
+      const now = performance.now();
+      if (now - lastPulse < 400) return; // never more than 2.5 flashes per second
+      lastPulse = now;
       const s = clamp(strength, 0.15, 1);
       const bs = clamp(settings.beatStrength, 0, 1);
       if (!bs) return;
@@ -459,11 +511,17 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const o = { duration: 420, easing: 'cubic-bezier(.15,.8,.3,1)' };
       starCanvas.animate([{ opacity: r1 + (1 - r1) * s }, { opacity: r1 }], o);
       if (twinkles.firstChild) twinkles.animate([{ opacity: r2 + (1 - r2) * s }, { opacity: r2 }], o);
-      if (s > 0.55 && bs > 0.3 && aOn) aurora.animate([{ opacity: 1 }, { opacity: 0.95 }], { duration: 900, easing: 'ease-out' });
       if (down || s > 0.7) {
-        const peak = Math.min(1, (down ? 0.55 + 0.6 * s : 0.45 * s) * (0.4 + bs));
+        let peak = Math.min(0.75, (down ? 0.55 + 0.6 * s : 0.45 * s) * (0.4 + bs));
+        // people are more sensitive to red flashes: tone the glow down for saturated reds (WCAG red-flash rule)
+        const ac = albumRGB();
+        if (ac && ac[0] / (ac[0] + ac[1] + ac[2] + 1) >= 0.6) peak *= 0.5;
         bloom.animate([{ opacity: peak }, { opacity: peak * 0.35, offset: 0.35 }, { opacity: 0 }], { duration: down ? 760 : 520, easing: 'cubic-bezier(.1,.7,.3,1)' });
       }
+    }
+    function albumRGB() {
+      const v = getComputedStyle(html).getPropertyValue('--sn-album-rgb').split(',').map((n) => parseInt(n, 10));
+      return v.length === 3 && v.every((n) => !isNaN(n)) ? v : null;
     }
     function reactOn() { return settings.reactive && !settings.lowLag && !reduced; }
     function applyReactBase() {
@@ -477,10 +535,17 @@ html.classList.toggle('sn-glass', !!settings.glass);
     function reactStep() {
       const P = window.Spicetify && Spicetify.Player;
       const active = reactOn() && P && P.data && !document.hidden && P.isPlaying && P.isPlaying() && audio.beats.length;
-      if (!active) { energy = 0; return false; }
+      if (!active) { energy = 0; return -1; }
       // beatOffset (ms): positive = pulses later (e.g. Bluetooth headphones), negative = earlier
       const sec = ((P.getProgress() || 0) - (settings.beatOffset || 0)) / 1000;
-      if (sec < audio.last - 0.25 || sec > audio.last + 1) { audio.i = find(audio.beats, sec); audio.j = find(audio.segs, sec); } // seek
+      if (sec < audio.last - 0.25 || sec > audio.last + 1) { // seek
+        audio.i = find(audio.beats, sec); audio.j = find(audio.segs, sec);
+        audio.k = 0; while (audio.k < audio.drops.length && audio.drops[audio.k] <= sec) audio.k++;
+      }
+      while (audio.k < audio.drops.length && audio.drops[audio.k] <= sec) {
+        if (sec - audio.drops[audio.k] < 0.6) meteorStorm();
+        audio.k++;
+      }
       audio.last = sec;
       let hit = null;
       while (audio.i < audio.beats.length && audio.beats[audio.i].start <= sec) {
@@ -492,14 +557,15 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const loud = seg ? clamp((seg.loudness_max - audio.avgLoud + 4) / 10, 0, 1) : 0.4;
       energy = energy * 0.97 + loud * 0.03; // smoothed loudness drives meteor rate
       if (hit) pulse(Math.max(hit.confidence, 0.35) * (0.55 + loud * 0.6), hit.down);
-      return true;
+      const nb = audio.beats[audio.i];
+      return nb ? (nb.start - sec) * 1000 : 1000; // ms until the next beat
     }
     function reactFrame() {
       reactRaf = 0; reactIdle = 0;
-      let ok = false;
-      try { ok = reactStep(); } catch (e) { ok = false; } // player not ready yet etc. -> just try again later
-      if (ok) reactRaf = requestAnimationFrame(reactFrame);
-      else reactIdle = setTimeout(reactFrame, 300);
+      let next = -1;
+      try { next = reactStep(); } catch (e) { next = -1; } // player not ready yet etc. -> just try again later
+      // wake up right at the next beat (and at least every 250ms to catch seeks/pauses)
+      reactIdle = setTimeout(reactFrame, next < 0 ? 300 : clamp(next - 2, 0, 250));
     }
     reactIdle = setTimeout(reactFrame, 500);
     cleanups.push(() => { cancelAnimationFrame(reactRaf); clearTimeout(reactIdle); });
@@ -511,6 +577,88 @@ html.classList.toggle('sn-glass', !!settings.glass);
     };
     hookAudio();
     applyReactBase();
+
+    // ---------- meteor storm: a burst of shooting stars when the song's drop/chorus hits ----------
+    function meteorStorm() {
+      if (!settings.dropStorm || settings.lowLag || reduced || document.hidden || !W) return;
+      const n = 9 + ((Math.random() * 6) | 0);
+      for (let i = 0; i < n; i++) {
+        setTimeout(() => spawn({ x: rand(0.1, 1.0) * W, y: rand(0, 0.55) * H }), i < 5 ? i * 45 : rand(200, 2600));
+      }
+      setTimeout(() => spawn({ fireball: true }), rand(300, 900));
+    }
+
+    // ---------- wish star: an album-coloured fireball each time the song changes ----------
+    function wishStar() {
+      if (!settings.wishStar || settings.lowLag || reduced || document.hidden || !W) return;
+      const v = getComputedStyle(html).getPropertyValue('--sn-album-rgb').split(',').map((n) => parseInt(n, 10));
+      const col = v.length === 3 && v.every((n) => !isNaN(n)) ? v : null;
+      spawn({ fireball: true, color: col, x: rand(0.45, 0.95) * W, y: rand(0.04, 0.3) * H, peak: 1.25 });
+    }
+    const hookWish = () => {
+      const P = window.Spicetify && Spicetify.Player;
+      if (!P || !P.addEventListener) return setTimeout(hookWish, 400);
+      P.addEventListener('songchange', () => setTimeout(wishStar, 1200)); // after the album colours have loaded
+    };
+    hookWish();
+
+    // ---------- constellations: real star patterns that slowly fade in and out ----------
+    const CONSTS = [
+      { name: 'Orion', s: [[0, 0], [0.75, 0.1], [0.25, 0.75], [0.38, 0.7], [0.5, 0.65], [0.2, 1.3], [0.85, 1.25], [0.4, -0.25]], e: [[7, 0], [7, 1], [0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6]] },
+      { name: 'Big Dipper', s: [[0, 0], [0.05, 0.35], [0.45, 0.45], [0.5, 0.15], [0.85, 0.2], [1.15, 0.25], [1.45, 0.45]], e: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6]] },
+      { name: 'Cassiopeia', s: [[0, 0.1], [0.3, 0.5], [0.55, 0.2], [0.85, 0.45], [1.1, 0.05]], e: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+      { name: 'Cygnus', s: [[0.5, 0], [0.5, 0.45], [0.5, 1.1], [0.05, 0.35], [0.95, 0.55]], e: [[0, 1], [1, 2], [3, 1], [1, 4]] },
+      { name: 'Lyra', s: [[0, 0], [0.2, 0.25], [0.35, 0.2], [0.45, 0.55], [0.3, 0.6]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]] },
+      { name: 'Leo', s: [[0, 0.55], [0.15, 0.3], [0.35, 0.15], [0.5, 0.3], [0.45, 0.55], [1.1, 0.4], [1.3, 0.6], [1.05, 0.7]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [3, 5], [5, 6], [6, 7], [7, 4]] },
+    ];
+    let constT = 0, constEl = null, lastConst = -1;
+    function clearConst() { if (constEl) { constEl.remove(); constEl = null; } }
+    function scheduleConst(ms) { clearTimeout(constT); constT = setTimeout(showConstellation, ms != null ? ms : rand(40000, 90000)); }
+    function showConstellation() {
+      if (!settings.constellations || settings.lowLag || reduced || document.hidden || !W) return scheduleConst();
+      let idx;
+      do { idx = (Math.random() * CONSTS.length) | 0; } while (idx === lastConst);
+      lastConst = idx;
+      const c = CONSTS[idx];
+      const xs = c.s.map((p) => p[0]), ys = c.s.map((p) => p[1]);
+      const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+      const k = rand(130, 210) * clamp(Math.hypot(W, H) / 2200, 0.7, 1.3) / Math.max(maxx - minx, maxy - miny);
+      const pad = 16, cw = Math.ceil((maxx - minx) * k + pad * 2), ch = Math.ceil((maxy - miny) * k + pad * 2 + 16);
+      const cv = document.createElement('canvas');
+      cv.className = 'sn-const';
+      cv.width = Math.round(cw * DPR); cv.height = Math.round(ch * DPR);
+      cv.style.cssText = `width:${cw}px;height:${ch}px;left:${Math.round(rand(0.06 * W, Math.max(0.06 * W, 0.9 * W - cw)))}px;top:${Math.round(rand(0.05 * H, Math.max(0.05 * H, 0.45 * H - ch)))}px`;
+      const ctx = cv.getContext('2d');
+      ctx.scale(DPR, DPR);
+      const starC = color('star', [255, 255, 255]), glowC = color('star-glow', [255, 255, 255]);
+      const pts = c.s.map((p) => [(p[0] - minx) * k + pad, (p[1] - miny) * k + pad]);
+      ctx.strokeStyle = rgba(mix(starC, glowC, 0.5), 0.22);
+      ctx.lineWidth = 0.8;
+      for (const [a, b] of c.e) { // lines stop just short of each star
+        const [x1, y1] = pts[a], [x2, y2] = pts[b];
+        const d = Math.hypot(x2 - x1, y2 - y1), gx = (x2 - x1) / d * 5, gy = (y2 - y1) / d * 5;
+        ctx.beginPath(); ctx.moveTo(x1 + gx, y1 + gy); ctx.lineTo(x2 - gx, y2 - gy); ctx.stroke();
+      }
+      pts.forEach(([x, y], i) => {
+        const r = i % 3 === 0 ? 1.6 : 1.2;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r * 5);
+        g.addColorStop(0, rgba(glowC, 0.5)); g.addColorStop(1, rgba(glowC, 0));
+        ctx.fillStyle = g; ctx.fillRect(x - r * 5, y - r * 5, r * 10, r * 10);
+        ctx.fillStyle = rgba(starC, 0.95); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.font = '500 10px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rgba(starC, 0.42);
+      ctx.fillText(c.name.toUpperCase().split('').join(String.fromCharCode(8202)), cw / 2, ch - 6);
+      clearConst();
+      constEl = cv;
+      bg.insertBefore(cv, meteorCanvas);
+      const anim = cv.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 30000, easing: 'ease-in-out', fill: 'forwards' });
+      anim.onfinish = () => { if (constEl === cv) clearConst(); scheduleConst(); };
+    }
+    const applyConst = () => { if (!settings.constellations || settings.lowLag) { clearConst(); } scheduleConst(settings.constellations ? 15000 : null); };
+    scheduleConst(15000);
+    cleanups.push(() => { clearTimeout(constT); clearConst(); });
 
     // ---------- album-colour sky ----------
     let tintFront = 0, tintKey = '', lastTint = null, lastTintError = '';
@@ -608,25 +756,38 @@ html.classList.toggle('sn-glass', !!settings.glass);
       bg.remove();
     });
 
-    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, react: applyReactBase, aurora: applyAurora, audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
+    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, dropsInfo: () => audio.drops.map((t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')).join(', ') || 'none found', react: applyReactBase, aurora: applyAurora, storm: meteorStorm, consts: applyConst, spawned: () => spawnCount, showConst: showConstellation, perfInfo: () => (MS < 1 ? 'slow PC: light shooting stars' : 'normal'), audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
   }
 
   // ---------- right panel collapse detection ----------
   function watchPanel() {
     let seen = false;
-    const check = () => {
-      const aside = document.querySelector('.Root__right-sidebar, aside#Desktop_PanelContainer_Id, [data-testid="right-sidebar"]');
-      if (aside) seen = true;
-      const w = aside ? aside.getBoundingClientRect().width : 0;
+    let watched = null, lastKey = '';
+    const apply = (w) => {
       const collapsed = seen && w < 200;
+      const key = collapsed + ':' + Math.round(w);
+      if (key === lastKey) return;
+      lastKey = key;
       document.body.classList.toggle('starrynight-sidebar-collapsed', collapsed);
       const top = document.querySelector('.Root__top-container');
       if (top) collapsed ? top.style.removeProperty('--starrynight-panel-width') : top.style.setProperty('--starrynight-panel-width', Math.round(w) + 'px');
     };
+    const ro = window.ResizeObserver ? new ResizeObserver((ents) => {
+      const e = ents[ents.length - 1];
+      apply(e.borderBoxSize && e.borderBoxSize[0] ? e.borderBoxSize[0].inlineSize : e.target.getBoundingClientRect().width);
+    }) : null;
+    const check = () => {
+      const aside = document.querySelector('.Root__right-sidebar, aside#Desktop_PanelContainer_Id, [data-testid="right-sidebar"]');
+      if (aside) seen = true;
+      if (aside !== watched) {
+        if (ro) { if (watched) ro.unobserve(watched); if (aside) ro.observe(aside); }
+        watched = aside;
+        apply(aside ? aside.getBoundingClientRect().width : 0);
+      } else if (!ro && aside) apply(aside.getBoundingClientRect().width);
+    };
     check();
-    const iv = setInterval(check, 600);
-    window.addEventListener('resize', check);
-    cleanups.push(() => { clearInterval(iv); window.removeEventListener('resize', check); });
+    const iv = setInterval(check, ro ? 1500 : 600); // only looks for the panel appearing/disappearing (no layout cost)
+    cleanups.push(() => { clearInterval(iv); ro && ro.disconnect(); });
   }
 
   // ---------- centered play bar ----------
@@ -672,13 +833,13 @@ html.classList.toggle('sn-glass', !!settings.glass);
         </div>
         <div class="sn-dock-progress">
           <span class="sn-time sn-cur">0:00</span>
-          <div class="sn-bar sn-seek" role="slider" tabindex="0" aria-label="Seek"><div class="sn-fill"><i class="sn-knob"></i></div></div>
+          <div class="sn-bar sn-seek" role="slider" tabindex="0" aria-label="Seek"><div class="sn-fill"></div><div class="sn-kw"><i class="sn-knob"></i></div></div>
           <span class="sn-time sn-dur">0:00</span>
         </div>
       </div>
       <div class="sn-dock-side">
         <button class="sn-btn sn-mute" title="Mute">${svg('vol')}</button>
-        <div class="sn-bar sn-vol" role="slider" tabindex="0" aria-label="Volume"><div class="sn-fill"><i class="sn-knob"></i></div></div>
+        <div class="sn-bar sn-vol" role="slider" tabindex="0" aria-label="Volume"><div class="sn-fill"></div><div class="sn-kw"><i class="sn-knob"></i></div></div>
       </div>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
@@ -711,11 +872,12 @@ html.classList.toggle('sn-glass', !!settings.glass);
       b.addEventListener('pointerup', (e) => { if (!dragging) return; dragging = false; b.classList.remove('sn-drag'); onCommit(frac(e)); });
       return () => dragging;
     }
-    const setFill = (s, f) => { $(s + ' .sn-fill').style.width = (f * 100).toFixed(3) + '%'; };
+    // transform-only (GPU) instead of width: no page re-layout while the bar moves
+    const setFill = (s, f) => { $(s + ' .sn-fill').style.transform = 'scaleX(' + f.toFixed(4) + ')'; $(s + ' .sn-kw').style.transform = 'translateX(' + (f * 100).toFixed(3) + '%)'; };
     let seekPreview = null;
     const seeking = bar('.sn-seek', (f) => { seekPreview = f; setFill('.sn-seek', f); $('.sn-cur').textContent = fmt(f * (P()?.getDuration() || 0)); },
       (f) => { try { P().seek(clamp(f, 0, 0.999)); } catch (e) {} seekPreview = null; });
-    const setVol = (f) => { try { P().setVolume(f); } catch (e) {} setFill('.sn-vol', f); };
+    const setVol = (f) => { try { P().setVolume(f); } catch (e) {} lastVol = f; setFill('.sn-vol', f); };
     bar('.sn-vol', setVol, setVol);
     $('.sn-vol').addEventListener('wheel', (e) => { e.preventDefault(); try { setVol(clamp((P().getVolume() || 0) - Math.sign(e.deltaY) * 0.05, 0, 1)); } catch (er) {} }, { passive: false });
     $('.sn-seek').addEventListener('keydown', (e) => { try { seekKey(e); } catch (er) {} });
@@ -740,13 +902,17 @@ html.classList.toggle('sn-glass', !!settings.glass);
       cover.style.visibility = src ? 'visible' : 'hidden';
     }
 
+    let lastPlayIcon = null, lastVol = -1;
     function syncState() {
       const p = P();
       if (!p) return;
       try {
         const playing = p.isPlaying();
-        $('.sn-play').innerHTML = svg(playing ? 'pause' : 'play');
-        $('.sn-play').title = playing ? 'Pause' : 'Play';
+        if (playing !== lastPlayIcon) {
+          lastPlayIcon = playing;
+          $('.sn-play').innerHTML = svg(playing ? 'pause' : 'play');
+          $('.sn-play').title = playing ? 'Pause' : 'Play';
+        }
         html.classList.toggle('sn-playing', playing);
         document.body.classList.toggle('starrynight-is-playing', playing);
         $('.sn-shuffle').classList.toggle('sn-on', !!p.getShuffle());
@@ -758,11 +924,12 @@ html.classList.toggle('sn-glass', !!settings.glass);
         const muted = p.getMute ? p.getMute() : vol === 0;
         $('.sn-mute').classList.toggle('sn-muted', muted || vol === 0);
         $('.sn-mute').classList.toggle('sn-quiet', !muted && vol > 0 && vol < 0.5);
-        setFill('.sn-vol', muted ? 0 : vol);
+        const vf = muted ? 0 : vol;
+        if (vf !== lastVol) { lastVol = vf; setFill('.sn-vol', vf); }
       } catch (e) {}
     }
 
-    let lastSec = -1, raf = 0;
+    let lastSec = -1, raf = 0, lastFill = -1;
     function tick() {
       raf = 0;
       try { tickInner(); } catch (e) {}
@@ -772,7 +939,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
       if (!p || !p.data) return;
       if (p && !seeking() && seekPreview == null) {
         const d = p.getDuration() || 0, pr = p.getProgress() || 0;
-        setFill('.sn-seek', d ? clamp(pr / d, 0, 1) : 0);
+        const pf = d ? Math.round(clamp(pr / d, 0, 1) * 1000) / 1000 : 0;
+        if (pf !== lastFill) { lastFill = pf; setFill('.sn-seek', pf); }
         const sec = Math.floor(pr / 1000);
         if (sec !== lastSec) { lastSec = sec; $('.sn-cur').textContent = fmt(pr); $('.sn-dur').textContent = fmt(d); }
       }
@@ -781,12 +949,19 @@ html.classList.toggle('sn-glass', !!settings.glass);
     const kick = () => { if (!raf) raf = setTimeout(tick, 0); };
 
     // keep the dock centred over the main view
+    let placedMv = null, lastPlace = '';
+    const placeRO = window.ResizeObserver ? new ResizeObserver(() => place()) : null;
     function place() {
       const mv = document.querySelector('.Root__main-view, [data-testid="main-view"], .main-view-container');
+      if (mv !== placedMv && placeRO) { if (placedMv) placeRO.unobserve(placedMv); if (mv) placeRO.observe(mv); placedMv = mv; }
       const r = mv ? mv.getBoundingClientRect() : { left: 0, width: window.innerWidth };
+      const key = Math.round(r.left) + ',' + Math.round(r.width);
+      if (key === lastPlace) return;
+      lastPlace = key;
       el.style.setProperty('--sn-cx', Math.round(r.left + r.width / 2) + 'px');
       el.style.setProperty('--sn-avail', Math.round(r.width) + 'px');
     }
+    const findMv = () => { const mv = document.querySelector('.Root__main-view, [data-testid="main-view"], .main-view-container'); if (mv !== placedMv) place(); };
 
     const onSong = () => { syncTrack(); syncState(); lastSec = -1; kick(); };
     const onPlay = () => { syncState(); kick(); };
@@ -818,14 +993,14 @@ html.classList.toggle('sn-glass', !!settings.glass);
     const onSongReveal = () => reveal(3500);
     reveal(4000);
     hook();
-    const poll = setInterval(() => { syncState(); place(); kick(); }, 1000);
+    const poll = setInterval(() => { if (html.classList.contains('sn-no-track')) syncTrack(); syncState(); findMv(); kick(); }, 1000);
     window.addEventListener('resize', place);
 
     dock = {
       el,
       reveal,
       destroy() {
-        clearInterval(poll); clearTimeout(raf);
+        clearInterval(poll); clearTimeout(raf); placeRO && placeRO.disconnect();
         window.removeEventListener('resize', place);
         clearTimeout(hideT);
         document.removeEventListener('mousemove', onMouse);
@@ -974,14 +1149,24 @@ html.classList.toggle('sn-glass', !!settings.glass);
       case 'aurora': sky && sky.aurora(); break;
       case 'albumSky': case 'tintStrength': sky && sky.retint(); break;
       case 'reactive': case 'beatStrength': sky && sky.react(); break;
-      case 'lowLag': applyLite(); break;
+      case 'lowLag': applyLite(); sky && sky.consts(); break;
       case 'glass': html.classList.toggle('sn-glass', !!v); break;
       case 'autoHide': dock && dock.reveal(); break;
+      case 'constellations': sky && sky.consts(); break;
     }
   }
 
   // ---------- settings panel ----------
+  const PRESETS = [
+    ['chill', 'Chill', { meteors: 'calm', aurora: true, reactive: true, beatStrength: 0.25, dropStorm: false, wishStar: true, constellations: true, lowLag: false }],
+    ['balanced', 'Balanced', { meteors: DEFAULTS.meteors, aurora: DEFAULTS.aurora, reactive: true, beatStrength: DEFAULTS.beatStrength, dropStorm: true, wishStar: true, constellations: true, glass: false, lowLag: false }],
+    ['party', 'Party', { meteors: 'shower', aurora: true, reactive: true, beatStrength: 0.9, dropStorm: true, wishStar: true, constellations: true, lowLag: false }],
+    ['light', 'Light (weak PCs)', { meteors: 'calm', aurora: false, glass: false, reactive: true, beatStrength: 0.45, dropStorm: true, wishStar: true, constellations: true, lowLag: false }],
+  ];
   const PANEL = [
+    { title: 'Quick presets', rows: [
+      { key: '_preset', type: 'preset', label: 'One click setup' },
+    ] },
     { title: 'Layout', rows: [
       { key: 'layout', type: 'choice', label: 'Player', options: [['dock', 'Vinyl + center bar'], ['classic', 'Classic bar'], ['vinyl', 'Vinyl only']] },
       { key: 'autoHide', type: 'toggle', label: 'Auto-hide center bar', hint: 'Shows when your mouse nears the bottom' },
@@ -989,13 +1174,18 @@ html.classList.toggle('sn-glass', !!settings.glass);
     ] },
     { title: 'Sky', rows: [
       { key: 'meteors', type: 'choice', label: 'Shooting stars', options: [['off', 'Off'], ['calm', 'Calm'], ['normal', 'Normal'], ['shower', 'Shower']] },
+      { key: 'meteorSpeed', type: 'range', label: 'Shooting star speed', min: 0.5, max: 2, step: 0.1, fmt: (v) => Number(v).toFixed(1) + 'x' },
+      { key: 'focusCalm', type: 'toggle', label: 'Calm while you scroll or type', hint: 'Pauses new shooting stars for a few seconds so they don\'t pull your eyes' },
       { key: 'aurora', type: 'toggle', label: 'Aurora' },
       { key: 'milkyWay', type: 'toggle', label: 'Milky Way glow' },
+      { key: 'constellations', type: 'toggle', label: 'Constellations', hint: 'Real star patterns fade in now and then' },
+      { key: 'wishStar', type: 'toggle', label: 'Wish star on song change' },
       { key: 'albumSky', type: 'toggle', label: 'Sky follows album colours' },
       { key: 'tintStrength', type: 'range', label: 'Album colour strength', min: 0, max: 1.2, step: 0.05 },
     ] },
     { title: 'Music', rows: [
       { key: 'reactive', type: 'toggle', label: 'Stars react to the beat' },
+      { key: 'dropStorm', type: 'toggle', label: 'Meteor storm on the drop', hint: 'A burst of shooting stars when the chorus/drop hits' },
       { key: 'beatStrength', type: 'range', label: 'Beat effect strength', min: 0, max: 1, step: 0.05 },
       { key: 'beatOffset', type: 'range', label: 'Beat timing', hint: 'Slide right if pulses come before the beat (e.g. Bluetooth)', min: -200, max: 400, step: 10, unit: 'ms' },
     ] },
@@ -1026,7 +1216,19 @@ html.classList.toggle('sn-glass', !!settings.glass);
         r.className = 'sn-set-row';
         r.innerHTML = `<div class="sn-set-label">${row.label}${row.hint ? `<small>${row.hint}</small>` : ''}</div>`;
         let ctl, sync;
-        if (row.type === 'toggle') {
+        if (row.type === 'preset') {
+          ctl = document.createElement('div');
+          ctl.className = 'sn-seg';
+          PRESETS.forEach(([id, l, vals]) => {
+            const b = document.createElement('button');
+            b.textContent = l;
+            b.addEventListener('click', () => { Object.keys(vals).forEach((k) => setSetting(k, vals[k])); syncAll(); });
+            b._vals = vals;
+            ctl.appendChild(b);
+          });
+          // highlight the preset that matches the current settings, if any
+          sync = () => ctl.querySelectorAll('button').forEach((b) => b.classList.toggle('sn-sel', Object.keys(b._vals).every((k) => settings[k] === b._vals[k])));
+        } else if (row.type === 'toggle') {
           ctl = document.createElement('button');
           ctl.className = 'sn-switch';
           ctl.setAttribute('role', 'switch');
@@ -1050,11 +1252,11 @@ html.classList.toggle('sn-glass', !!settings.glass);
           const inp = ctl.querySelector('input'), out = ctl.querySelector('span');
           let t = 0;
           inp.addEventListener('input', () => {
-            out.textContent = row.unit ? (inp.value > 0 ? '+' : '') + inp.value + row.unit : Math.round(inp.value / row.max * 100) + '%';
+            out.textContent = row.fmt ? row.fmt(inp.value) : row.unit ? (inp.value > 0 ? '+' : '') + inp.value + row.unit : Math.round(inp.value / row.max * 100) + '%';
             clearTimeout(t);
             t = setTimeout(() => setSetting(row.key, parseFloat(inp.value)), 120);
           });
-          sync = () => { inp.value = settings[row.key]; out.textContent = row.unit ? (settings[row.key] > 0 ? '+' : '') + settings[row.key] + row.unit : Math.round(settings[row.key] / row.max * 100) + '%'; };
+          sync = () => { inp.value = settings[row.key]; out.textContent = row.fmt ? row.fmt(settings[row.key]) : row.unit ? (settings[row.key] > 0 ? '+' : '') + settings[row.key] + row.unit : Math.round(settings[row.key] / row.max * 100) + '%'; };
         }
         r.appendChild(ctl);
         s.appendChild(r);
@@ -1068,9 +1270,10 @@ html.classList.toggle('sn-glass', !!settings.glass);
         // grey out options that do nothing right now
         const off = row.key === 'autoHide' && settings.layout !== 'dock'
           || row.key === 'glass' && settings.layout === 'vinyl'
+          || (row.key === 'meteorSpeed' || row.key === 'focusCalm') && settings.meteors === 'off'
           || row.key === 'tintStrength' && !settings.albumSky
           || (row.key === 'beatStrength' || row.key === 'beatOffset') && !settings.reactive
-          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset'].includes(row.key);
+          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset', 'constellations', 'wishStar', 'dropStorm', 'meteorSpeed', 'focusCalm'].includes(row.key);
         r.classList.toggle('sn-dim', !!off);
       });
     }
@@ -1117,15 +1320,20 @@ html.classList.toggle('sn-glass', !!settings.glass);
     set(k, v) { setSetting(k, v); },
     settingsPanel() { openSettings(); },
     zen() { zen ? exitZen() : enterZen(); },
+    constellation() { sky && sky.showConst(); },
+    storm() { sky && sky.storm(); },
     meteor(fireball) { sky && sky.spawn(fireball ? { fireball: true } : {}); },
     get settings() { return { ...settings }; },
     debug() {
       const info = {
-        version: 'sn-14', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-19', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
         music: sky ? sky.audioInfo() : '-',
+        drops: sky ? sky.dropsInfo() : '-',
+        perf: sky ? sky.perfInfo() : '-',
+        shootingStars: sky ? sky.spawned() : 0,
         playerReady: !!(window.Spicetify && Spicetify.Player && Spicetify.Player.data),
       };
       console.log(info);
