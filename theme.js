@@ -10,7 +10,7 @@
 
   // ---------- settings ----------
   const KEY = 'starrynight:settings';
-  const DEFAULTS = { layout: 'dock', meteors: 'calm', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.45, tintStrength: 0.6, beatOffset: 0, wishStar: true, constellations: true, dropStorm: true, meteorSpeed: 1, focusCalm: true };
+  const DEFAULTS = { layout: 'dock', meteors: 'calm', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.45, tintStrength: 0.6, beatOffset: 0, wishStar: true, constellations: true, dropStorm: true, meteorSpeed: 1, focusCalm: true, goldenStar: true, comet: true, bgRest: true };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
@@ -260,6 +260,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     function buildTwinkles() {
       twinkles.textContent = '';
       if (reduced || settings.lowLag) return;
+      const tw = [];
       const starC = color('star', [255, 255, 255]);
       const frag = document.createDocumentFragment();
       twinkleIdx.forEach((idx, n) => {
@@ -268,10 +269,19 @@ html.classList.toggle('sn-glass', !!settings.glass);
         el.className = 'sn-tw' + (n < 4 ? ' sn-spike' : '');
         const c = mix(starC, s.t, 0.3);
         const size = n < 4 ? rand(9, 12) : rand(4, 7);
-        el.style.cssText = `left:${(s.x * 100).toFixed(2)}%;top:${(s.y * 100).toFixed(2)}%;--s:${size.toFixed(1)}px;--c:${c.join(',')};--o:${clamp(s.a, 0.5, 1).toFixed(2)};--d:${rand(3, 8).toFixed(1)}s;--dl:-${rand(0, 8).toFixed(1)}s`;
+        const o = clamp(s.a, 0.5, 1), d = rand(3, 8), dl = rand(0, 8);
+        el.style.cssText = `left:${(s.x * 100).toFixed(2)}%;top:${(s.y * 100).toFixed(2)}%;--s:${size.toFixed(1)}px;--c:${c.join(',')};--o:${o.toFixed(2)}`;
         frag.appendChild(el);
+        // same twinkle as the old CSS one, but with fixed numbers: CSS variables inside keyframes made the
+        // browser redo style work every frame on busy pages
+        const e = 'ease-in-out';
+        tw.push([el, [
+          { opacity: o, easing: e }, { opacity: o * 0.3, offset: 0.4, easing: e }, { opacity: o * 0.45, offset: 0.55, easing: e },
+          { opacity: 1, offset: 0.75, easing: e }, { opacity: o },
+        ], { duration: d * 1000, delay: -dl * 1000, iterations: Infinity }]);
       });
       twinkles.appendChild(frag);
+      tw.forEach(([el, k, t]) => el.animate(k, t));
     }
 
     // ---------- meteors ----------
@@ -314,7 +324,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
         flareAt: rand(0.55, 0.8), flareAmp: Math.random() < 0.35 || fireball ? rand(0.3, 0.7) : 0,
         head: o.color ? mix([255, 255, 255], o.color, 0.25) : mix([255, 255, 255], shoot, 0.35), trail,
         trainLife: o.noTrain ? 0 : fireball ? rand(1.2, 1.8) : rand(0.35, 0.7),
-        pts: [], fireball, fragmented: !fireball, hx: x, hy: y, b: 0,
+        pts: [], fireball, fragmented: !fireball, hx: x, hy: y, b: 0, col: o.color || null,
       };
     }
 
@@ -350,7 +360,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       clearTimeout(timer);
       const playing = html.classList.contains('sn-playing');
       const mean = (RATES[settings.meteors] || 0) / (1 + 2 * energy) * (playing ? 1 : 2.5); // calmer sky when the music is paused
-      if (!mean || reduced || settings.lowLag || document.hidden) return;
+      if (!mean || reduced || settings.lowLag || document.hidden || html.classList.contains('sn-resting')) return; // resting: wake() restarts this
       const wait = clamp(-Math.log(1 - Math.random()) * mean, 350, mean * 3.5);
       timer = setTimeout(() => {
         // focus-friendly: no new shooting stars while you're scrolling or typing (motion at the edge of vision pulls the eyes)
@@ -381,7 +391,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
           const n = 2 + ((Math.random() * 3) | 0);
           for (let i = 0; i < n; i++) {
             const a = Math.atan2(m.dy, m.dx) + rand(-0.12, 0.12);
-            spawn({ x: m.hx, y: m.hy, dx: Math.cos(a), dy: Math.sin(a), len: rand(40, 130), speed: rand(300, 500), width: 0.8, peak: 0.55, fireball: false, noTrain: true });
+            spawn({ x: m.hx, y: m.hy, dx: Math.cos(a), dy: Math.sin(a), len: rand(40, 130), speed: rand(300, 500), width: 0.8, peak: 0.55, fireball: false, noTrain: true, color: m.col || undefined });
           }
         }
 
@@ -534,7 +544,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     let reactRaf = 0, reactIdle = 0;
     function reactStep() {
       const P = window.Spicetify && Spicetify.Player;
-      const active = reactOn() && P && P.data && !document.hidden && P.isPlaying && P.isPlaying() && audio.beats.length;
+      const active = reactOn() && P && P.data && !document.hidden && !html.classList.contains('sn-resting') && P.isPlaying && P.isPlaying() && audio.beats.length;
       if (!active) { energy = 0; return -1; }
       // beatOffset (ms): positive = pulses later (e.g. Bluetooth headphones), negative = earlier
       const sec = ((P.getProgress() || 0) - (settings.beatOffset || 0)) / 1000;
@@ -580,7 +590,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
 
     // ---------- meteor storm: a burst of shooting stars when the song's drop/chorus hits ----------
     function meteorStorm() {
-      if (!settings.dropStorm || settings.lowLag || reduced || document.hidden || !W) return;
+      if (!settings.dropStorm || settings.lowLag || reduced || document.hidden || html.classList.contains('sn-resting') || !W) return;
       const n = 9 + ((Math.random() * 6) | 0);
       for (let i = 0; i < n; i++) {
         setTimeout(() => spawn({ x: rand(0.1, 1.0) * W, y: rand(0, 0.55) * H }), i < 5 ? i * 45 : rand(200, 2600));
@@ -590,7 +600,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
 
     // ---------- wish star: an album-coloured fireball each time the song changes ----------
     function wishStar() {
-      if (!settings.wishStar || settings.lowLag || reduced || document.hidden || !W) return;
+      if (!settings.wishStar || settings.lowLag || reduced || document.hidden || html.classList.contains('sn-resting') || !W) return;
       const v = getComputedStyle(html).getPropertyValue('--sn-album-rgb').split(',').map((n) => parseInt(n, 10));
       const col = v.length === 3 && v.every((n) => !isNaN(n)) ? v : null;
       spawn({ fireball: true, color: col, x: rand(0.45, 0.95) * W, y: rand(0.04, 0.3) * H, peak: 1.25 });
@@ -601,6 +611,93 @@ html.classList.toggle('sn-glass', !!settings.glass);
       P.addEventListener('songchange', () => setTimeout(wishStar, 1200)); // after the album colours have loaded
     };
     hookWish();
+
+    // ---------- golden star: liking the song that's playing sends a golden shooting star ----------
+    function goldenStar(force) {
+      if ((!settings.goldenStar && !force) || settings.lowLag || reduced || document.hidden || !W) return;
+      spawn({ fireball: true, color: [255, 204, 92], x: rand(0.4, 0.92) * W, y: rand(0.03, 0.25) * H, peak: 1.4 });
+      setTimeout(() => spawn({ color: [255, 226, 150], x: rand(0.3, 0.95) * W, y: rand(0.02, 0.3) * H, peak: 0.9 }), 260);
+    }
+    let heartUri = '', heartWas = null;
+    const heartPoll = setInterval(() => {
+      try {
+        const P = window.Spicetify && Spicetify.Player;
+        const it = P && P.data && (P.data.item || P.data.track);
+        if (!it || !P.getHeart) return;
+        const liked = !!P.getHeart();
+        if (it.uri === heartUri && heartWas === false && liked) goldenStar();
+        heartUri = it.uri; heartWas = liked;
+      } catch (e) {}
+    }, 600);
+    cleanups.push(() => clearInterval(heartPoll));
+
+    // ---------- rare comet: drifts slowly across the sky about every 20 minutes ----------
+    let cometT = 0, cometEl = null, cometArt = null;
+    function paintComet() {
+      const cw = 640, ch = 170, nx = 600, ny = 85;
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(cw * DPR); cv.height = Math.round(ch * DPR);
+      const scratch = document.createElement('canvas');
+      scratch.width = cv.width; scratch.height = cv.height;
+      const s = scratch.getContext('2d');
+      s.scale(DPR, DPR);
+      // dust tail: broad, curved, warm white
+      let g = s.createLinearGradient(nx, ny, 20, ny);
+      g.addColorStop(0, 'rgba(255,244,225,0.55)'); g.addColorStop(0.3, 'rgba(255,236,210,0.22)'); g.addColorStop(0.65, 'rgba(255,232,205,0.06)'); g.addColorStop(0.9, 'rgba(255,230,200,0)');
+      s.fillStyle = g;
+      s.beginPath(); s.moveTo(nx, ny - 4);
+      s.quadraticCurveTo(320, 44, 30, 6); s.lineTo(14, 84);
+      s.quadraticCurveTo(320, 104, nx, ny + 5); s.closePath(); s.fill();
+      // ion tail: thin, straight, blue
+      g = s.createLinearGradient(nx, ny, 0, ny);
+      g.addColorStop(0, 'rgba(160,200,255,0.6)'); g.addColorStop(0.6, 'rgba(150,190,255,0.12)'); g.addColorStop(0.95, 'rgba(140,180,255,0)');
+      s.fillStyle = g;
+      s.beginPath(); s.moveTo(nx, ny - 1.6); s.lineTo(0, ny - 10); s.lineTo(0, ny - 4); s.lineTo(nx, ny + 1.6); s.closePath(); s.fill();
+      const ctx = cv.getContext('2d');
+      ctx.filter = 'blur(' + (5 * DPR) + 'px)'; ctx.drawImage(scratch, 0, 0);
+      ctx.filter = 'blur(' + (1.5 * DPR) + 'px)'; ctx.globalAlpha = 0.7; ctx.drawImage(scratch, 0, 0);
+      ctx.filter = 'none'; ctx.globalAlpha = 1;
+      ctx.scale(DPR, DPR);
+      // coma + nucleus
+      g = ctx.createRadialGradient(nx, ny, 0, nx, ny, 30);
+      g.addColorStop(0, 'rgba(235,245,255,0.95)'); g.addColorStop(0.25, 'rgba(200,230,255,0.45)'); g.addColorStop(1, 'rgba(180,215,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(nx - 30, ny - 30, 60, 60);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(nx, ny, 2.2, 0, Math.PI * 2); ctx.fill();
+      cv._w = cw; cv._h = ch; cv._nx = nx; cv._ny = ny;
+      return cv;
+    }
+    function scheduleComet(ms) { clearTimeout(cometT); cometT = setTimeout(showComet, ms != null ? ms : rand(18, 22) * 60000); }
+    function showComet(force) {
+      if (force === true) { clearTimeout(cometT); }
+      else if (!settings.comet) return scheduleComet(60000);
+      if ( settings.lowLag || reduced || document.hidden || html.classList.contains('sn-resting') || !W) return scheduleComet(60000);
+      if (!cometArt) cometArt = paintComet();
+      if (cometEl) cometEl.remove();
+      const cv = cometArt;
+      cv.className = 'sn-comet';
+      cv.style.width = cv._w + 'px'; cv.style.height = cv._h + 'px';
+      const sc = clamp(Math.hypot(W, H) / 2200, 0.7, 1.25);
+      const fromRight = Math.random() < 0.5;
+      const y0 = rand(0.06, 0.28) * H, y1 = y0 + rand(0.04, 0.16) * H;
+      const x0 = fromRight ? W + 120 : -cv._w * sc - 120, x1 = fromRight ? -cv._w * sc - 120 : W + 120;
+      const ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+      // the nucleus leads: element origin is the nucleus, tail trails behind it
+      cv.style.transformOrigin = `${cv._nx}px ${cv._ny}px`;
+      cv.style.left = -cv._nx + 'px'; cv.style.top = -cv._ny + 'px';
+      const T = (x, y) => `translate(${x}px, ${y}px) rotate(${ang}deg) scale(${sc})`;
+      cometEl = cv;
+      bg.insertBefore(cv, meteorCanvas);
+      const dur = rand(95, 125) * 1000;
+      const a = cv.animate([
+        { transform: T(x0, y0), opacity: 0 },
+        { opacity: 0.9, offset: 0.12 },
+        { opacity: 0.9, offset: 0.88 },
+        { transform: T(x1, y1), opacity: 0 },
+      ], { duration: dur, easing: 'linear', fill: 'forwards' });
+      a.onfinish = () => { if (cometEl === cv) { cv.remove(); cometEl = null; } scheduleComet(); };
+    }
+    scheduleComet();
+    cleanups.push(() => { clearTimeout(cometT); if (cometEl) cometEl.remove(); });
 
     // ---------- constellations: real star patterns that slowly fade in and out ----------
     const CONSTS = [
@@ -615,7 +712,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     function clearConst() { if (constEl) { constEl.remove(); constEl = null; } }
     function scheduleConst(ms) { clearTimeout(constT); constT = setTimeout(showConstellation, ms != null ? ms : rand(40000, 90000)); }
     function showConstellation() {
-      if (!settings.constellations || settings.lowLag || reduced || document.hidden || !W) return scheduleConst();
+      if (!settings.constellations || settings.lowLag || reduced || document.hidden || html.classList.contains('sn-resting') || !W) return scheduleConst();
       let idx;
       do { idx = (Math.random() * CONSTS.length) | 0; } while (idx === lastConst);
       lastConst = idx;
@@ -756,7 +853,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       bg.remove();
     });
 
-    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, dropsInfo: () => audio.drops.map((t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')).join(', ') || 'none found', react: applyReactBase, aurora: applyAurora, storm: meteorStorm, consts: applyConst, spawned: () => spawnCount, showConst: showConstellation, perfInfo: () => (MS < 1 ? 'slow PC: light shooting stars' : 'normal'), audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
+    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, dropsInfo: () => audio.drops.map((t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')).join(', ') || 'none found', react: applyReactBase, aurora: applyAurora, storm: meteorStorm, golden: goldenStar, comet: showComet, consts: applyConst, spawned: () => spawnCount, showConst: showConstellation, perfInfo: () => (MS < 1 ? 'slow PC: light shooting stars' : 'normal'), audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
   }
 
   // ---------- right panel collapse detection ----------
@@ -1047,6 +1144,41 @@ html.classList.toggle('sn-glass', !!settings.glass);
   }, 1000);
   cleanups.push(() => clearInterval(spinGuard));
 
+  // ---------- background rest: pause the sky in place while you're in another app ----------
+  // Spotify (unlike Chrome) keeps drawing even when a game covers it, so the theme pauses its own
+  // animations exactly where they are and resumes them from the same frame: nothing reloads.
+  const REST_AFTER = 45000;
+  let restT = 0, pausedByRest = [];
+  const resting = () => html.classList.contains('sn-resting');
+  function ourAnims() {
+    return document.getAnimations().filter((a) => {
+      const t = a.effect && a.effect.target;
+      return t && t.closest && (t.closest('.starrynight-bg-container') || t.matches(SPIN_SEL));
+    });
+  }
+  function rest() {
+    if (resting() || !settings.bgRest || document.hasFocus()) return;
+    html.classList.add('sn-resting');
+    pausedByRest = ourAnims().filter((a) => a.playState === 'running');
+    pausedByRest.forEach((a) => { try { a.pause(); } catch (e) {} });
+  }
+  function wake() {
+    clearTimeout(restT);
+    if (!resting()) return;
+    html.classList.remove('sn-resting');
+    pausedByRest.forEach((a) => {
+      try { if (a.animationName === 'spin' && !spinWanted) return; a.play(); } catch (e) {}
+    });
+    pausedByRest = [];
+    if (sky) sky.reschedule();
+  }
+  function armRest() { clearTimeout(restT); if (settings.bgRest && !document.hasFocus()) restT = setTimeout(rest, REST_AFTER); }
+  const onMove = () => { if (resting()) wake(); armRest(); };
+  window.addEventListener('blur', armRest);
+  window.addEventListener('focus', wake);
+  document.addEventListener('mousemove', onMove, { passive: true });
+  cleanups.push(() => { clearTimeout(restT); wake(); window.removeEventListener('blur', armRest); window.removeEventListener('focus', wake); document.removeEventListener('mousemove', onMove); });
+
   // play state for the spinning vinyl even when the dock is off
   function watchPlayState() {
     const p = window.Spicetify && Spicetify.Player;
@@ -1125,6 +1257,97 @@ html.classList.toggle('sn-glass', !!settings.glass);
     } catch (e) {}
   }
 
+  // ---------- fast markers (replace slow CSS ":has()" searches) ----------
+  // The original theme found Spotify's panels with CSS rules like "a child that contains X somewhere
+  // inside". The browser re-ran those searches whenever anything changed, e.g. every row added while
+  // scrolling. Here we find the same elements once, put a class on them, and only look again when
+  // Spotify actually adds/removes one of those panels. The CSS then just checks the class.
+  const REL = '[data-testid="now-playing-bar"], .main-view-container, .YourLibraryX, aside, .Root__right-sidebar, ' +
+    '.LayoutResizer__resize-bar, [data-testid*="lyric"], [role="columnheader"], #Desktop_PanelContainer_Id, ' +
+    'button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"], ' +
+    'button[aria-label*="Now Playing view"], button[aria-label*="ahora suena"], [data-testid="now-playing-widget"], [data-testid="now-playing-widget"] a';
+  const LABEL_RE = /Expand|Expandir|Mostrar|Now Playing view|ahora suena/;
+  function mark(el, cls, on) { if (el && el.classList && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on); }
+  function clearMarks(cls) { document.querySelectorAll('.' + cls).forEach((e) => e.classList.remove(cls)); }
+  function markAncestors(from, stop, cls, filter) {
+    for (let e = from.parentElement; e && e !== stop; e = e.parentElement) { if (!filter || filter(e)) e.classList.add(cls); }
+  }
+  function retag() {
+    const root = document.querySelector('.Root__top-container');
+    if (!root) return;
+    for (const ch of root.children) {
+      if (ch.classList.contains('starrynight-bg-container')) continue;
+      mark(ch, 'sn-c-npb', ch.querySelector('[data-testid="now-playing-bar"]'));
+      mark(ch, 'sn-c-main', ch.querySelector('.main-view-container'));
+      mark(ch, 'sn-c-lib', ch.querySelector('.YourLibraryX'));
+      mark(ch, 'sn-c-npv', ch.querySelector('aside[aria-label*="Now playing view"], aside[aria-label*="ahora suena"]'));
+      mark(ch, 'sn-c-npv2', ch.querySelector('aside[aria-label*="Now playing view"], aside[aria-label*="ahora suena"], aside#Desktop_PanelContainer_Id'));
+      mark(ch, 'sn-c-resizer', ch.querySelector('.LayoutResizer__resize-bar'));
+    }
+    // elements between the library's top-level box and .YourLibraryX
+    clearMarks('sn-lib-anc');
+    root.querySelectorAll('.YourLibraryX').forEach((y) => {
+      const top = [...root.children].find((c) => c.contains(y));
+      if (top) markAncestors(y, top, 'sn-lib-anc');
+    });
+    // Now playing view header (the box holding the "Now Playing view" button)
+    clearMarks('sn-npv-head');
+    root.querySelectorAll('[aria-label="Now playing view"] button[aria-label*="Now Playing view"], [aria-label="Now playing view"] button[aria-label*="ahora suena"]').forEach((b) => {
+      for (let e = b.parentElement; e; e = e.parentElement) {
+        const gp = e.parentElement && e.parentElement.parentElement;
+        if (gp && gp.matches && gp.matches('[aria-label="Now playing view"]')) { e.classList.add('sn-npv-head'); break; }
+      }
+    });
+    // the box three levels above the right panel
+    clearMarks('sn-panel-gp');
+    const panel = document.querySelector('aside#Desktop_PanelContainer_Id');
+    const gp = panel && panel.parentElement && panel.parentElement.parentElement && panel.parentElement.parentElement.parentElement;
+    if (gp && gp.tagName === 'DIV') gp.classList.add('sn-panel-gp');
+    // collapsed side panels (they show an "Expand" button)
+    clearMarks('sn-expand');
+    document.querySelectorAll('aside, .Root__right-sidebar').forEach((a) => {
+      if (a.querySelector('button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"]')) a.classList.add('sn-expand');
+    });
+    // anything that contains lyrics keeps its own background
+    clearMarks('sn-lyric-anc');
+    document.querySelectorAll('aside [data-testid*="lyric"], [aria-label*="Now playing view"] [data-testid*="lyric"], [aria-label*="ahora suena"] [data-testid*="lyric"]').forEach((l) => markAncestors(l, null, 'sn-lyric-anc'));
+    // the song-title box in the player (was "now-playing-widget > div:has(a) *": checked for every element on the page)
+    clearMarks('sn-npw-a');
+    document.querySelectorAll('[data-testid="now-playing-widget"] > div').forEach((d) => { if (d.querySelector('a')) d.classList.add('sn-npw-a'); });
+    // playlist table header wrappers
+    clearMarks('sn-colhdr');
+    document.querySelectorAll('.main-view-container [role="columnheader"]').forEach((h) => {
+      const mv = h.closest('.main-view-container');
+      markAncestors(h, mv, 'sn-colhdr', (e) => e.getAttribute('role') === 'presentation');
+    });
+  }
+  let retagPending = false;
+  const retagSoon = () => { if (!retagPending) { retagPending = true; requestAnimationFrame(() => { retagPending = false; try { retag(); } catch (e) {} }); } };
+  const relevant = (n) => n.nodeType === 1 && (n.matches(REL) || !!n.querySelector(REL));
+  function startTagger() {
+    const root = document.querySelector('.Root__top-container');
+    if (!root) return setTimeout(startTagger, 300);
+    html.classList.add('sn-tagged');
+    try { retag(); } catch (e) {}
+    const mo = new MutationObserver((recs) => {
+      if (retagPending) return;
+      for (const r of recs) {
+        if (r.type === 'attributes') {
+          const t = r.target;
+          if (t.tagName === 'BUTTON' && (LABEL_RE.test(t.getAttribute('aria-label') || '') || LABEL_RE.test(r.oldValue || ''))) return retagSoon();
+          if (t.tagName === 'ASIDE') return retagSoon();
+          continue;
+        }
+        for (const n of r.addedNodes) if (relevant(n)) return retagSoon();
+        for (const n of r.removedNodes) if (relevant(n)) return retagSoon();
+      }
+    });
+    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'], attributeOldValue: true });
+    // Spotify keeps building its UI for a few seconds after start
+    [800, 2500, 6000].forEach((t) => setTimeout(retagSoon, t));
+    cleanups.push(() => mo.disconnect());
+  }
+
   // ---------- layout + menu ----------
   let sky = null;
   function applyLayout() {
@@ -1153,6 +1376,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       case 'glass': html.classList.toggle('sn-glass', !!v); break;
       case 'autoHide': dock && dock.reveal(); break;
       case 'constellations': sky && sky.consts(); break;
+      case 'bgRest': if (!v) wake(); else armRest(); break;
     }
   }
 
@@ -1180,6 +1404,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
       { key: 'milkyWay', type: 'toggle', label: 'Milky Way glow' },
       { key: 'constellations', type: 'toggle', label: 'Constellations', hint: 'Real star patterns fade in now and then' },
       { key: 'wishStar', type: 'toggle', label: 'Wish star on song change' },
+      { key: 'goldenStar', type: 'toggle', label: 'Golden star when you like a song' },
+      { key: 'comet', type: 'toggle', label: 'Rare comet', hint: 'Drifts slowly across the sky about every 20 minutes' },
       { key: 'albumSky', type: 'toggle', label: 'Sky follows album colours' },
       { key: 'tintStrength', type: 'range', label: 'Album colour strength', min: 0, max: 1.2, step: 0.05 },
     ] },
@@ -1190,6 +1416,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       { key: 'beatOffset', type: 'range', label: 'Beat timing', hint: 'Slide right if pulses come before the beat (e.g. Bluetooth)', min: -200, max: 400, step: 10, unit: 'ms' },
     ] },
     { title: 'Performance', rows: [
+      { key: 'bgRest', type: 'toggle', label: 'Rest while in another app', hint: 'Pauses the sky in place when Spotify is in the background, continues instantly when you come back' },
       { key: 'lowLag', type: 'toggle', label: 'Low-lag mode', hint: 'Turns off every animation' },
     ] },
   ];
@@ -1204,6 +1431,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
       <div class="sn-set-foot">
         <button class="sn-set-btn sn-set-zen">Fullscreen sky</button>
         <button class="sn-set-btn sn-set-meteor">Test a shooting star</button>
+        <button class="sn-set-btn sn-set-comet">Test a comet</button>
+        <button class="sn-set-btn sn-set-golden">Test golden star</button>
         <button class="sn-set-btn sn-set-reset">Reset to defaults</button>
       </div></div>`;
     const body = wrap.querySelector('.sn-set-body');
@@ -1273,7 +1502,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
           || (row.key === 'meteorSpeed' || row.key === 'focusCalm') && settings.meteors === 'off'
           || row.key === 'tintStrength' && !settings.albumSky
           || (row.key === 'beatStrength' || row.key === 'beatOffset') && !settings.reactive
-          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset', 'constellations', 'wishStar', 'dropStorm', 'meteorSpeed', 'focusCalm'].includes(row.key);
+          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset', 'constellations', 'wishStar', 'dropStorm', 'meteorSpeed', 'focusCalm', 'goldenStar', 'comet'].includes(row.key);
         r.classList.toggle('sn-dim', !!off);
       });
     }
@@ -1285,6 +1514,9 @@ html.classList.toggle('sn-glass', !!settings.glass);
     wrap.querySelector('.sn-set-x').addEventListener('click', close);
     wrap.querySelector('.sn-set-zen').addEventListener('click', () => { close(); enterZen(); });
     wrap.querySelector('.sn-set-meteor').addEventListener('click', () => sky && sky.spawn(Math.random() < 0.3 ? { fireball: true } : {}));
+    // close the panel so the comet is visible; it takes about 1.5-2 minutes to cross
+    wrap.querySelector('.sn-set-comet').addEventListener('click', () => { close(); sky && sky.comet(true); });
+    wrap.querySelector('.sn-set-golden').addEventListener('click', () => { close(); setTimeout(() => sky && sky.golden(true), 250); });
     wrap.querySelector('.sn-set-reset').addEventListener('click', () => { Object.keys(DEFAULTS).forEach((k) => setSetting(k, DEFAULTS[k])); syncAll(); });
     document.body.appendChild(wrap);
     panel = close;
@@ -1300,6 +1532,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
 
   // start every part independently so one failure can't take the rest down
   const safe = (name, fn) => { try { fn(); } catch (e) { (window.__snErrors = window.__snErrors || []).push(name + ': ' + (e && e.stack || e)); console.error('[StarryNight]', name, e); } };
+  safe('markers', startTagger);
   safe('menu', setupMenu);
   safe('zen button', setupZenButton);
   safe('play state', watchPlayState);
@@ -1322,17 +1555,20 @@ html.classList.toggle('sn-glass', !!settings.glass);
     zen() { zen ? exitZen() : enterZen(); },
     constellation() { sky && sky.showConst(); },
     storm() { sky && sky.storm(); },
+    golden() { sky && sky.golden(); },
+    comet() { sky && sky.comet(); },
     meteor(fireball) { sky && sky.spawn(fireball ? { fireball: true } : {}); },
     get settings() { return { ...settings }; },
     debug() {
       const info = {
-        version: 'sn-19', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-22', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
         music: sky ? sky.audioInfo() : '-',
         drops: sky ? sky.dropsInfo() : '-',
         perf: sky ? sky.perfInfo() : '-',
+        resting: resting(),
         shootingStars: sky ? sky.spawned() : 0,
         playerReady: !!(window.Spicetify && Spicetify.Player && Spicetify.Player.data),
       };

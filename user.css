@@ -20,7 +20,7 @@ html:not([data-sn-layout="classic"]) .Root__top-container {
   grid-template-rows: auto auto 1fr;
 }
 
-html:not([data-sn-layout="classic"]) .Root__top-container > :has([data-testid="now-playing-bar"]) {
+html:not([data-sn-layout="classic"]) .Root__top-container > .sn-c-npb {
   margin: 0;
   padding: 0;
   background: none;
@@ -43,13 +43,13 @@ html:not([data-sn-layout="classic"]) .Root__top-container > :has([data-testid="n
 }
 
 
-.Root__top-container > :has(.main-view-container) {
+.Root__top-container > .sn-c-main {
   background-color: transparent !important;
 }
 
-.Root__top-container > :has(.YourLibraryX),
-.Root__top-container > :has(.YourLibraryX) > *,
-.Root__top-container > :has(.YourLibraryX) *:has(.YourLibraryX),
+.Root__top-container > .sn-c-lib,
+.Root__top-container > .sn-c-lib > *,
+.sn-lib-anc,
 .YourLibraryX {
   background-color: transparent !important;
   background-image: none !important;
@@ -58,7 +58,7 @@ html:not([data-sn-layout="classic"]) .Root__top-container > :has([data-testid="n
 .Root__top-container
   [aria-label="Now playing view"]
   > div
-  > div:has(button[aria-label*="Now Playing view"], button[aria-label*="ahora suena"]) {
+  > div.sn-npv-head {
   background: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 0.55) 0%,
@@ -69,24 +69,24 @@ html:not([data-sn-layout="classic"]) .Root__top-container > :has([data-testid="n
 .Root__top-container
   [aria-label="Now playing view"]
   > div
-  > div:has(button[aria-label*="Now Playing view"], button[aria-label*="ahora suena"])
+  > div.sn-npv-head
   > div:has(a) {
   padding-inline-end: 72px;
   box-sizing: border-box;
 }
 
 .Root__right-sidebar-fauxMainViewEnd > *,
-div:has(> div > div > aside#Desktop_PanelContainer_Id) > :first-child > * {
+.sn-panel-gp > :first-child > * {
   background-color: transparent !important;
 }
 
-.Root__top-container > :has(aside[aria-label*="Now playing view"], aside[aria-label*="ahora suena"])::before,
-.Root__top-container > :has(.LayoutResizer__resize-bar)::before {
+.Root__top-container > .sn-c-npv::before,
+.Root__top-container > .sn-c-resizer::before {
   background-color: transparent !important;
 }
 
 /* Right sidebar panel behavior: smooth resizing, transparent when collapsed */
-.Root__top-container > :has(aside[aria-label*="Now playing view"], aside[aria-label*="ahora suena"], aside#Desktop_PanelContainer_Id) {
+.Root__top-container > .sn-c-npv2 {
   min-width: 0 !important;
 }
 
@@ -99,10 +99,10 @@ aside#Desktop_PanelContainer_Id {
 }
 
 /* Collapsed sidebar: completely transparent, eliminate ugly black vertical slabs */
-aside:has(button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"]),
-aside:has(button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"]) > div,
-.Root__right-sidebar:has(button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"]),
-.Root__right-sidebar:has(button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"]) > div,
+aside.sn-expand,
+aside.sn-expand > div,
+.Root__right-sidebar.sn-expand,
+.Root__right-sidebar.sn-expand > div,
 body.starrynight-sidebar-collapsed aside,
 body.starrynight-sidebar-collapsed aside > div,
 .Root__top-container aside[style*="width: 72px"],
@@ -186,9 +186,9 @@ aside [role="button"]:hover,
 }
 
 /* Right sidebar now playing card transparency ("el negro nada más", excluding lyrics) */
-aside section:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
-aside article:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
-aside .main-card:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
+aside section:not([data-testid*="lyric"]):not(.sn-lyric-anc),
+aside article:not([data-testid*="lyric"]):not(.sn-lyric-anc),
+aside .main-card:not([data-testid*="lyric"]):not(.sn-lyric-anc),
 aside .main-card-card,
 aside .main-card-cardContainer,
 aside .e-10860-legacy-box,
@@ -197,13 +197,13 @@ aside [data-testid="now-playing-view-artist-card"],
 aside [data-testid="now-playing-view-track-info"],
 aside .main-nowPlayingView-content,
 aside .main-nowPlayingView-section,
-aside div:has(> img):not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
+aside div:has(> img):not([data-testid*="lyric"]):not(.sn-lyric-anc),
 aside div:has(> button > img),
 aside div:has(> a > img),
-[aria-label*="Now playing view"] div[style*="background"]:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
-[aria-label*="ahora suena"] div[style*="background"]:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
-[aria-label*="Now playing view"] [style*="background-color"]:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])),
-[aria-label*="ahora suena"] [style*="background-color"]:not([data-testid*="lyric"]):not(:has([data-testid*="lyric"])) {
+[aria-label*="Now playing view"] div[style*="background"]:not([data-testid*="lyric"]):not(.sn-lyric-anc),
+[aria-label*="ahora suena"] div[style*="background"]:not([data-testid*="lyric"]):not(.sn-lyric-anc),
+[aria-label*="Now playing view"] [style*="background-color"]:not([data-testid*="lyric"]):not(.sn-lyric-anc),
+[aria-label*="ahora suena"] [style*="background-color"]:not([data-testid*="lyric"]):not(.sn-lyric-anc) {
   background-color: transparent !important;
   background: transparent !important;
   background-image: none !important;
@@ -219,10 +219,10 @@ aside [data-testid="now-playing-view-track-info"] * {
 
 html:not([data-sn-layout="classic"]) /* When right sidebar is collapsed,
 html:not([data-sn-layout="classic"]) collapse the top playbar box too! */
-body.starrynight-sidebar-collapsed .Root__top-container > :has([data-testid="now-playing-bar"]),
+body.starrynight-sidebar-collapsed .Root__top-container > .sn-c-npb,
 html:not([data-sn-layout="classic"]) body.starrynight-sidebar-collapsed .main-nowPlayingBar-container,
 html:not([data-sn-layout="classic"]) body.starrynight-sidebar-collapsed [data-testid="now-playing-bar"],
-html:not([data-sn-layout="classic"]) [data-right-sidebar-hidden] .Root__top-container > :has([data-testid="now-playing-bar"]),
+html:not([data-sn-layout="classic"]) [data-right-sidebar-hidden] .Root__top-container > .sn-c-npb,
 html:not([data-sn-layout="classic"]) [data-right-sidebar-hidden] .main-nowPlayingBar-container,
 html:not([data-sn-layout="classic"]) [data-right-sidebar-hidden] [data-testid="now-playing-bar"] {
   display: none !important;
@@ -372,7 +372,7 @@ html:not([data-sn-layout="classic"]) [data-right-sidebar-hidden] .Root__top-cont
 }
 
 
-.main-view-container [role="presentation"]:has([role="columnheader"]) {
+.main-view-container [role="presentation"].sn-colhdr {
   background: transparent !important;
   border-bottom-color: transparent !important;
   box-shadow: none !important;
@@ -437,10 +437,7 @@ html:not([data-sn-layout="classic"]) /* Now playing widget with generous top pad
   align-items: center;
   overflow: visible !important;
 }
-html:not([data-sn-layout="classic"]) [data-testid="now-playing-bar"]
-  [data-testid="now-playing-widget"]
-  > div:has(a)
-  *,
+html:not([data-sn-layout="classic"]) [data-testid="now-playing-bar"] .sn-npw-a *,
 html:not([data-sn-layout="classic"]) [data-testid="now-playing-bar"] .main-trackInfo-container * {
   text-align: center;
   justify-content: center;
@@ -590,7 +587,6 @@ html:not([data-sn-layout="classic"]) [data-testid="now-playing-bar"]
   border-radius: 50%;
   background: radial-gradient(circle, rgb(var(--c)) 0 16%, rgba(var(--c), 0.35) 32%, transparent 70%);
   opacity: var(--o);
-  animation: sn-twinkle var(--d) ease-in-out var(--dl) infinite;
 }
 /* diffraction spikes on the brightest few stars */
 .sn-tw.sn-spike::before,
@@ -1108,19 +1104,33 @@ html.sn-lite .sn-zen-cover { animation: none !important; }
 .sn-set-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .sn-set-reset { margin-left: auto; }
 
-/* ===== menus (profile, right-click) were see-through: dark glass background ===== */
-.main-contextMenu-menu,
+/* ===== menus (profile, right-click, "..."): frosted glass so they're readable over the sky ===== */
+#context-menu > ul,
 #context-menu ul[role="menu"],
-[data-tippy-root] ul[role="menu"] {
-  background: linear-gradient(180deg, rgba(var(--spice-rgb-sidebar-alt, 0,0,0), 0.97), rgba(var(--spice-rgb-sidebar, 20,43,68), 0.97)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+.main-contextMenu-menu,
+[data-tippy-root] [role="menu"],
+[data-testid="context-menu"],
+.tippy-box[data-theme] [role="menu"],
+ul[role="menu"] {
+  background: linear-gradient(180deg, rgba(var(--spice-rgb-sidebar-alt, 0,0,0), 0.82), rgba(var(--spice-rgb-sidebar, 20,43,68), 0.86)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: 12px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.06) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.08) !important;
+}
+/* the tippy wrapper around the menu shouldn't add its own box */
+[data-tippy-root] > .tippy-box,
+#context-menu .tippy-box {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .main-contextMenu-menuItemButton:hover,
 .main-contextMenu-menuItemButton:focus-visible,
-[data-tippy-root] [role="menuitem"]:hover {
-  background-color: rgba(255, 255, 255, 0.08) !important;
+[role="menu"] [role="menuitem"]:hover,
+[role="menu"] [role="menuitem"]:focus-visible,
+[role="menu"] button:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 /* ===== constellations ===== */
@@ -1128,4 +1138,12 @@ html.sn-lite .sn-zen-cover { animation: none !important; }
   position: absolute;
   opacity: 0;
   pointer-events: none;
+}
+
+/* ===== rare comet ===== */
+.starrynight-bg-container .sn-comet {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
