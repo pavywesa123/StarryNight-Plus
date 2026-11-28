@@ -6,8 +6,6 @@ Built on the classic StarryNight theme for [Spicetify](https://spicetify.app), r
 
 ![StarryNight Plus](base.png)
 
-<!-- SCREENSHOTS: upload your pictures into a "screenshots" folder with these names, then delete this line and the matching end line below.
-## Screenshots
 
 | Aurora + center play bar | Classic layout |
 |---|---|
