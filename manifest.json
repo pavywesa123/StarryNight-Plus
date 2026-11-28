@@ -5,11 +5,26 @@
   "readme": "README.md",
   "usercss": "user.css",
   "schemes": "color.ini",
-  "include": ["https://pavywesa123.github.io/StarryNight-Plus/theme.js"],
-  "authors": [
-    { "name": "pavywesa123", "url": "https://github.com/pavywesa123" },
-    { "name": "carlitos999yt (repair)", "url": "https://github.com/carlitos999yt" },
-    { "name": "Brandon Chen, Julissa Laignelet (original StarryNight)", "url": "https://github.com/spicetify/spicetify-themes" }
+  "include": [
+    "https://pavywesa123.github.io/StarryNight-Plus/theme.js?v=24"
   ],
-  "tags": ["latest", "animated", "aurora"]
+  "authors": [
+    {
+      "name": "pavywesa123",
+      "url": "https://github.com/pavywesa123"
+    },
+    {
+      "name": "carlitos999yt (repair)",
+      "url": "https://github.com/carlitos999yt"
+    },
+    {
+      "name": "Brandon Chen, Julissa Laignelet (original StarryNight)",
+      "url": "https://github.com/spicetify/spicetify-themes"
+    }
+  ],
+  "tags": [
+    "latest",
+    "animated",
+    "aurora"
+  ]
 }
