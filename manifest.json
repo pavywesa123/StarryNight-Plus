@@ -3,10 +3,10 @@
   "description": "StarryNight with realistic meteors, aurora, album-colour sky, beat-reactive stars, center play bar and a settings panel.",
   "preview": "base.png",
   "readme": "README.md",
-  "usercss": "https://pavywesa123.github.io/StarryNight-Plus/user.css?v=25",
-  "schemes": "https://pavywesa123.github.io/StarryNight-Plus/color.ini?v=25",
+  "usercss": "https://pavywesa123.github.io/StarryNight-Plus/user.css?v=27",
+  "schemes": "https://pavywesa123.github.io/StarryNight-Plus/color.ini?v=27",
   "include": [
-    "https://pavywesa123.github.io/StarryNight-Plus/theme.js?v=25"
+    "https://pavywesa123.github.io/StarryNight-Plus/theme.js?v=27"
   ],
   "authors": [
     {

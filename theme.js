@@ -16,7 +16,8 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
 
   const html = document.documentElement;
-  const CSS_VERSION = 25;
+  const CSS_VERSION = 27;
+  window.__snVersion = 'sn-27';
   // where this script was loaded from (Marketplace: GitHub Pages; manual install: a local file)
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   html.dataset.snLayout = settings.layout;
@@ -1268,7 +1269,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
   const REL = '[data-testid="now-playing-bar"], .main-view-container, .YourLibraryX, aside, .Root__right-sidebar, ' +
     '.LayoutResizer__resize-bar, [data-testid*="lyric"], [role="columnheader"], #Desktop_PanelContainer_Id, ' +
     'button[aria-label*="Expand"], button[aria-label*="Expandir"], button[aria-label*="Mostrar"], ' +
-    'button[aria-label*="Now Playing view"], button[aria-label*="ahora suena"], [data-testid="now-playing-widget"], [data-testid="now-playing-widget"] a';
+    'button[aria-label*="Now Playing view"], button[aria-label*="ahora suena"], [data-testid="now-playing-widget"], [data-testid="now-playing-widget"] a, ' +
+    '[data-testid="background-image"], .main-entityHeader-background, [style*="background-image"]';
   const LABEL_RE = /Expand|Expandir|Mostrar|Now Playing view|ahora suena/;
   function mark(el, cls, on) { if (el && el.classList && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on); }
   function clearMarks(cls) { document.querySelectorAll('.' + cls).forEach((e) => e.classList.remove(cls)); }
@@ -1317,6 +1319,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
     // the song-title box in the player (was "now-playing-widget > div:has(a) *": checked for every element on the page)
     clearMarks('sn-npw-a');
     document.querySelectorAll('[data-testid="now-playing-widget"] > div').forEach((d) => { if (d.querySelector('a')) d.classList.add('sn-npw-a'); });
+    // artist page photo: soft fade into the sky, and it fades away as you scroll
+    findHero();
     // playlist table header wrappers
     clearMarks('sn-colhdr');
     document.querySelectorAll('.main-view-container [role="columnheader"]').forEach((h) => {
@@ -1324,6 +1328,36 @@ html.classList.toggle('sn-glass', !!settings.glass);
       markAncestors(h, mv, 'sn-colhdr', (e) => e.getAttribute('role') === 'presentation');
     });
   }
+  let hero = null, heroH = 400;
+  function findHero() {
+    const mv = document.querySelector('.main-view-container');
+    if (!mv) return;
+    const mr = mv.getBoundingClientRect();
+    let found = null;
+    mv.querySelectorAll('[data-testid="background-image"], .main-entityHeader-background, [style*="background-image"]').forEach((el) => {
+      if (found) return;
+      const r = el.getBoundingClientRect();
+      const bgi = getComputedStyle(el).backgroundImage;
+      if (r.width > mr.width * 0.6 && r.height > 180 && r.top < mr.top + 250 && /url\(/.test(bgi)) found = el;
+    });
+    if (hero && hero !== found) { hero.classList.remove('sn-hero'); hero.style.opacity = ''; }
+    hero = found;
+    if (hero) { hero.classList.add('sn-hero'); heroH = Math.max(250, hero.getBoundingClientRect().height); heroScroll(); }
+  }
+  let heroPending = false, heroTop = 0;
+  function heroScroll(e) {
+    if (!hero) return;
+    if (e && e.target && typeof e.target.scrollTop === 'number') heroTop = e.target.scrollTop;
+    if (heroPending) return;
+    heroPending = true;
+    requestAnimationFrame(() => {
+      heroPending = false;
+      if (!hero || !hero.isConnected) { hero = null; return; }
+      const o = Math.max(0, Math.min(1, 1 - heroTop / (heroH * 0.75)));
+      hero.style.opacity = o.toFixed(3);
+    });
+  }
+  document.addEventListener('scroll', (e) => { if (hero && e.target && e.target.contains && e.target.contains(hero)) heroScroll(e); }, { capture: true, passive: true });
   let retagPending = false;
   const retagSoon = () => { if (!retagPending) { retagPending = true; requestAnimationFrame(() => { retagPending = false; try { retag(); } catch (e) {} }); } };
   const relevant = (n) => n.nodeType === 1 && (n.matches(REL) || !!n.querySelector(REL));
@@ -1366,7 +1400,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
   border-radius: 12px !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(var(--sn-album-rgb, 255,255,255), 0.08) !important;
 }
-.sn-glass-menu ul[role="menu"], .sn-glass-menu [role="menu"] { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; }`;
+.sn-glass-menu ul[role="menu"], .sn-glass-menu [role="menu"] { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; }
+.sn-hero { -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, rgba(0,0,0,.55) 62%, transparent 92%) !important; mask-image: linear-gradient(180deg, #000 0%, #000 35%, rgba(0,0,0,.55) 62%, transparent 92%) !important; transition: opacity .12s linear; }`;
   function cssSelfCheck() {
     if (!document.getElementById('sn-inline-css')) {
       const st = document.createElement('style');
@@ -1473,6 +1508,82 @@ html.classList.toggle('sn-glass', !!settings.glass);
     }
   }
 
+  // ---------- performance check: measures the user's own PC and says what's slow ----------
+  function gpuName() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl');
+      if (!gl) return 'no WebGL';
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    } catch (e) { return 'unknown'; }
+  }
+  function measure(ms) {
+    return new Promise((res) => {
+      const d = []; let last = 0, lt = 0;
+      const po = window.PerformanceObserver ? new PerformanceObserver((l) => { lt += l.getEntries().length; }) : null;
+      try { po && po.observe({ entryTypes: ['longtask'] }); } catch (e) {}
+      const end = performance.now() + ms;
+      const f = (t) => { if (last) d.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else { po && po.disconnect(); d.sort((a, b) => a - b); const avg = d.reduce((a, b) => a + b, 0) / Math.max(1, d.length); res({ fps: Math.round(1000 / avg), p95: Math.round(d[Math.floor(d.length * 0.95)] || 0), freezes: lt }); } };
+      requestAnimationFrame(f);
+    });
+  }
+  async function perfCheck(report) {
+    const bgEl = document.querySelector('.starrynight-bg-container');
+    const aur = bgEl && bgEl.querySelector('.sn-aurora');
+    const tw = bgEl && bgEl.querySelector('.sn-twinkles');
+    const spins = () => spinAnims();
+    const res = [];
+    const step = async (label, on, off) => { report('Measuring: ' + label + '...'); try { on && on(); } catch (e) {} await new Promise((r) => setTimeout(r, 600)); const m = await measure(3500); try { off && off(); } catch (e) {} res.push(Object.assign({ label }, m)); };
+    await step('everything on');
+    if (aur && settings.aurora) await step('without aurora', () => { aur.style.display = 'none'; }, () => { aur.style.display = ''; });
+    if (tw) await step('without twinkling stars', () => { tw.style.visibility = 'hidden'; tw.getAnimations({ subtree: true }).forEach((a) => a.pause()); }, () => { tw.style.visibility = ''; tw.getAnimations({ subtree: true }).forEach((a) => a.play()); });
+    if (spinWanted && spins().length) await step('without spinning vinyl', () => spins().forEach((a) => a.pause()), () => { if (spinWanted) spins().forEach((a) => a.play()); });
+    if (bgEl) await step('without the whole sky', () => { bgEl.style.display = 'none'; }, () => { bgEl.style.display = ''; });
+    const base = res[0], best = res.reduce((a, b) => (b.fps > a.fps ? b : a), base);
+    const gpu = gpuName();
+    const softGpu = /swiftshader|basic render|llvmpipe|software/i.test(gpu);
+    const sky = res.find((r) => r.label === 'without the whole sky');
+    const tips = [];
+    if (softGpu) tips.push('Hardware acceleration is OFF. Turn on Spotify Settings > Compatibility > "Enable hardware acceleration" and restart Spotify. This is the biggest fix.');
+    if (!/current|replaced/.test(cssInfo)) tips.push('The theme CSS is outdated (' + cssInfo + '). Reinstall the theme from the Marketplace.');
+    if (sky && sky.fps - base.fps >= Math.max(5, base.fps * 0.12)) {
+      const parts = res.slice(1).filter((r) => r !== sky).sort((a, b) => b.fps - a.fps);
+      const top = parts[0];
+      if (top && top.fps - base.fps >= Math.max(4, base.fps * 0.08)) {
+        if (/aurora/.test(top.label)) tips.push('The aurora is the heaviest part on this PC. Turn off Aurora, or use the Light preset.');
+        else if (/twinkling/.test(top.label)) tips.push('The twinkling stars are the heaviest part on this PC. The Light preset or Low-lag mode helps.');
+        else if (/vinyl/.test(top.label)) tips.push('The spinning vinyl is the heaviest part on this PC. Try the Classic bar layout (smaller vinyl).');
+      } else tips.push('The sky as a whole is heavy for this graphics card. Use the Light preset; if still slow, Low-lag mode.');
+    } else if (sky) tips.push("The sky isn't what slows Spotify down here (hiding it barely helps). Check other extensions such as Spicy Lyrics or Full Screen, and hardware acceleration.");
+    if (!tips.length) tips.push('Everything runs well on this PC.');
+    const lines = ['StarryNight performance check (' + (window.__snVersion || '') + ')', 'Screen: ' + screen.width + 'x' + screen.height + ' @' + (window.devicePixelRatio || 1) + 'x', 'GPU: ' + gpu, 'CSS: ' + cssInfo];
+    res.forEach((r) => lines.push(r.label + ': ' + r.fps + ' fps, slowest frames ' + r.p95 + ' ms, freezes ' + r.freezes));
+    return { res, tips, text: lines.concat(['Advice: ' + tips.join(' | ')]).join('\n') };
+  }
+  function openPerfCheck() {
+    const wrap = document.createElement('div');
+    wrap.className = 'sn-settings';
+    wrap.innerHTML = '<div class="sn-set-card" role="dialog" aria-label="Performance check"><div class="sn-set-head"><span>Performance check</span><button class="sn-set-x" title="Close">x</button></div><div class="sn-set-body sn-perf-body"><p class="sn-perf-msg">This takes about 25 seconds. Parts of the sky will switch off for a moment while it measures. Please don\'t touch anything.</p></div><div class="sn-set-foot"><button class="sn-set-btn sn-perf-copy" disabled>Copy results</button><button class="sn-set-btn sn-perf-light" disabled>Apply Light preset</button></div></div>';
+    document.body.appendChild(wrap);
+    const body = wrap.querySelector('.sn-perf-body'), msg = wrap.querySelector('.sn-perf-msg');
+    let text = '';
+    wrap.querySelector('.sn-set-x').addEventListener('click', () => wrap.remove());
+    wrap.querySelector('.sn-perf-copy').addEventListener('click', (e) => { try { navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch (er) {} });
+    wrap.querySelector('.sn-perf-light').addEventListener('click', (e) => { const p = PRESETS.find((x) => x[0] === 'light'); Object.keys(p[2]).forEach((k) => setSetting(k, p[2][k])); e.target.textContent = 'Light preset applied'; });
+    setTimeout(async () => {
+      const r = await perfCheck((s) => { msg.textContent = s; });
+      text = r.text;
+      const best = Math.max(...r.res.map((x) => x.fps));
+      msg.textContent = 'Done. Higher fps = smoother.';
+      const list = document.createElement('div');
+      list.innerHTML = r.res.map((x) => `<div class="sn-set-row"><div class="sn-set-label">${x.label}</div><div><b>${x.fps} fps</b>${x.freezes ? ' · ' + x.freezes + ' freezes' : ''}</div></div>`).join('') +
+        '<h3>What to do</h3>' + r.tips.map((t) => `<p class="sn-perf-tip">${t}</p>`).join('');
+      body.appendChild(list);
+      wrap.querySelector('.sn-perf-copy').disabled = false;
+      wrap.querySelector('.sn-perf-light').disabled = false;
+    }, 400);
+  }
+
   // ---------- settings panel ----------
   const PRESETS = [
     ['chill', 'Chill', { meteors: 'calm', aurora: true, reactive: true, beatStrength: 0.25, dropStorm: false, wishStar: true, constellations: true, lowLag: false }],
@@ -1526,6 +1637,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
         <button class="sn-set-btn sn-set-meteor">Test a shooting star</button>
         <button class="sn-set-btn sn-set-comet">Test a comet</button>
         <button class="sn-set-btn sn-set-golden">Test golden star</button>
+        <button class="sn-set-btn sn-set-perf">Performance check</button>
         <button class="sn-set-btn sn-set-reset">Reset to defaults</button>
       </div></div>`;
     const body = wrap.querySelector('.sn-set-body');
@@ -1609,6 +1721,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     wrap.querySelector('.sn-set-meteor').addEventListener('click', () => sky && sky.spawn(Math.random() < 0.3 ? { fireball: true } : {}));
     // close the panel so the comet is visible; it takes about 1.5-2 minutes to cross
     wrap.querySelector('.sn-set-comet').addEventListener('click', () => { close(); sky && sky.comet(true); });
+    wrap.querySelector('.sn-set-perf').addEventListener('click', () => { close(); openPerfCheck(); });
     wrap.querySelector('.sn-set-golden').addEventListener('click', () => { close(); setTimeout(() => sky && sky.golden(true), 250); });
     wrap.querySelector('.sn-set-reset').addEventListener('click', () => { Object.keys(DEFAULTS).forEach((k) => setSetting(k, DEFAULTS[k])); syncAll(); });
     document.body.appendChild(wrap);
@@ -1654,9 +1767,10 @@ html.classList.toggle('sn-glass', !!settings.glass);
     comet() { sky && sky.comet(); },
     meteor(fireball) { sky && sky.spawn(fireball ? { fireball: true } : {}); },
     get settings() { return { ...settings }; },
+    perfCheck() { openPerfCheck(); },
     debug() {
       const info = {
-        version: 'sn-25', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-27', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),
@@ -1665,6 +1779,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
         perf: sky ? sky.perfInfo() : '-',
         resting: resting(),
         profileMenu: menuInfo,
+        artistPhoto: hero ? 'found' : 'none on this page',
         css: cssInfo,
         shootingStars: sky ? sky.spawned() : 0,
         playerReady: !!(window.Spicetify && Spicetify.Player && Spicetify.Player.data),

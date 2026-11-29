@@ -98,7 +98,7 @@ StarryNight Plus is designed to be easy on the eyes for long listening sessions:
 ## Tips & troubleshooting
 
 - **Stars flash before or after the beat?** Move the **Beat timing** slider. Bluetooth headphones usually need about **+150 to +250 ms**.
-- **Laggy?** First make sure **Enable hardware acceleration** is on in **Spotify Settings → Compatibility**. Without it, everything runs without your graphics card and gets very slow. Then pick the **Light** preset. It keeps the sky looking great but skips the heaviest effects. If it's still slow, turn on **Low-lag mode**.
+- **Laggy?** Open **StarryNight settings → Performance check**. It measures your PC for 25 seconds, tells you exactly what's slowing it down, and gives you a result you can copy and send. Also make sure **Enable hardware acceleration** is on in **Spotify Settings → Compatibility**. Without it, everything runs without your graphics card and gets very slow. Then pick the **Light** preset. It keeps the sky looking great but skips the heaviest effects. If it's still slow, turn on **Low-lag mode**.
 - **Sky looks foggy on some albums?** Lower **Album colour strength**, or turn off **Milky Way glow**.
 - **Theme not loading properly?** Press **Ctrl + Shift + I** (run `spicetify enable-devtools` first if that doesn't open anything), open the **Console** tab and run `StarryNight.debug()`. Include what it prints when you report a problem.
 - **Spotify updated and things look broken?** Run `spicetify backup apply`.

@@ -1,5 +1,5 @@
 /* version marker: theme.js checks this to know the CSS is current */
-.sn-css-v25 { --sn-css: 25; }
+.sn-css-v27 { --sn-css: 27; }
 
 .os-scrollbar {
   --os-handle-border-radius: 16px !important;
@@ -1165,4 +1165,16 @@ ul[role="menu"] {
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
+}
+
+/* ===== performance check ===== */
+.sn-perf-msg { font-size: 13px; color: var(--spice-subtext, #adb5bd); margin: 8px 0; }
+.sn-perf-tip { font-size: 13px; line-height: 1.45; margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.sn-set-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* ===== artist page photo: melts into the sky and fades away as you scroll ===== */
+.sn-hero {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 62%, transparent 92%) !important;
+  mask-image: linear-gradient(180deg, #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 62%, transparent 92%) !important;
+  transition: opacity 0.12s linear;
 }
