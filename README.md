@@ -1,4 +1,5 @@
 # ✦ StarryNight Plus
+[![Hits](https://hits.sh/github.com/pavywesa123/StarryNight-Plus.svg)](https://hits.sh/github.com/pavywesa123/StarryNight-Plus/)
 
 **A living night sky for Spotify.** Realistic shooting stars, a soft aurora, a sky that takes on the colours of the album you're playing, stars that pulse to the beat, and a spinning vinyl that coasts to a stop when you pause.
 
