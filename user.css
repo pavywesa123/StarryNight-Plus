@@ -1,5 +1,5 @@
 /* version marker: theme.js checks this to know the CSS is current */
-.sn-css-v27 { --sn-css: 27; }
+.sn-css-v32 { --sn-css: 32; }
 
 .os-scrollbar {
   --os-handle-border-radius: 16px !important;
@@ -1178,3 +1178,50 @@ ul[role="menu"] {
   mask-image: linear-gradient(180deg, #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 62%, transparent 92%) !important;
   transition: opacity 0.12s linear;
 }
+
+/* ===== rare sky surprises ===== */
+.starrynight-bg-container .sn-egg { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform, opacity; }
+/* UFO */
+.sn-ufo { width: 64px; height: 40px; }
+.sn-ufo-ship { position: absolute; inset: 0; }
+.sn-ufo-dome { position: absolute; left: 21px; top: 4px; width: 22px; height: 16px; border-radius: 50% 50% 40% 40%; background: radial-gradient(circle at 40% 35%, rgba(220,255,255,.95), rgba(120,200,230,.55) 60%, rgba(80,140,170,.35)); }
+.sn-ufo-body { position: absolute; left: 0; top: 15px; width: 64px; height: 14px; border-radius: 50%; background: linear-gradient(180deg, #d9dee6, #7d8796 60%, #4a5260); box-shadow: 0 0 14px rgba(160,220,255,.35); }
+.sn-ufo-ship b { position: absolute; top: 20px; width: 4px; height: 4px; border-radius: 50%; background: #ffe680; box-shadow: 0 0 6px #ffd640; animation: sn-blink 0.9s steps(2, jump-none) infinite; }
+.sn-ufo-ship b:nth-of-type(1) { left: 12px; }
+.sn-ufo-ship b:nth-of-type(2) { left: 30px; animation-delay: .3s; background: #9ff; box-shadow: 0 0 6px #6ff; }
+.sn-ufo-ship b:nth-of-type(3) { left: 48px; animation-delay: .6s; background: #f9a; box-shadow: 0 0 6px #f68; }
+@keyframes sn-blink { 0% { opacity: 1; } 100% { opacity: .25; } }
+.sn-ufo-beam { position: absolute; left: 50%; top: 26px; width: 70px; height: 130px; transform: translateX(-50%); opacity: 0;
+  background: linear-gradient(180deg, rgba(170,255,230,.55), rgba(170,255,230,0)); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); }
+.sn-ufo-star { position: absolute; left: 50%; top: 0; width: 6px; height: 6px; border-radius: 50%; opacity: 0;
+  background: #fff; box-shadow: 0 0 8px 2px rgba(255,255,255,.8); }
+/* satellite */
+.sn-sat { width: 3px; height: 3px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px 1px rgba(255,255,255,.7); }
+/* supernova */
+.sn-nova { width: 0; height: 0; }
+.sn-nova i { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; opacity: 0; }
+.sn-nova-hot { background: radial-gradient(circle, #fff 0 6%, rgba(200,230,255,.85) 12%, rgba(140,190,255,.35) 32%, transparent 70%); }
+.sn-nova-hot::before, .sn-nova-hot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 140px; height: 1.5px; transform: translate(-50%, -50%);
+  background: linear-gradient(90deg, transparent, rgba(220,240,255,.8), transparent); }
+.sn-nova-hot::after { transform: translate(-50%, -50%) rotate(90deg); }
+.sn-nova-cool { background: radial-gradient(circle, rgba(255,220,180,.9) 0 5%, rgba(255,150,90,.5) 18%, rgba(255,90,60,.18) 40%, transparent 70%); }
+/* night owl */
+.sn-owl { width: 130px; height: 65px; }
+.sn-owl svg { width: 100%; height: 100%; overflow: visible; fill: rgba(8,10,22,.92); stroke: rgba(200,220,255,.35); stroke-width: 1; }
+.sn-owl-wings { transform-origin: 60px 30px; }
+
+/* Cosmo the bunny astronaut (pixel art riding the rainbow meteor) */
+.sn-rider { transform-origin: 50% 100%; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.35)); }
+.sn-rider canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+.sn-rider .sn-flap { animation: sn-flap 0.36s steps(1, end) infinite; }
+.sn-rider canvas:first-child { animation: sn-flap 0.36s steps(1, end) infinite reverse; }
+@keyframes sn-flap { 0% { opacity: 0; } 50% { opacity: 1; } }
+
+/* Cosmo cameos + shooting star wishes */
+.sn-rider.sn-fastwave .sn-flap { animation-duration: 0.22s; }
+.sn-rider.sn-fastwave canvas:first-child { animation-duration: 0.22s; }
+.sn-cosmo-nap canvas { animation: none !important; }
+.sn-z { font: 700 13px/1 sans-serif; color: rgba(230, 240, 255, 0.9); text-shadow: 0 0 6px rgba(180, 210, 255, 0.8); }
+.sn-wish { display: flex; gap: 3px; font: 600 23px/1 inherit; font-family: inherit; letter-spacing: 0.14em; text-transform: lowercase;
+  color: #fff8e6; text-shadow: 0 0 6px rgba(255, 236, 180, 0.95), 0 0 16px rgba(255, 210, 130, 0.6); white-space: nowrap; }
+.sn-wish span { display: inline-block; opacity: 0; }

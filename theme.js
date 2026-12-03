@@ -10,14 +10,14 @@
 
   // ---------- settings ----------
   const KEY = 'starrynight:settings';
-  const DEFAULTS = { layout: 'dock', meteors: 'calm', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.45, tintStrength: 0.6, beatOffset: 0, wishStar: true, constellations: true, dropStorm: true, meteorSpeed: 1, focusCalm: true, goldenStar: true, comet: true, bgRest: true };
+  const DEFAULTS = { layout: 'dock', meteors: 'calm', milkyWay: true, lowLag: false, albumSky: true, autoHide: true, reactive: true, glass: false, aurora: true, beatStrength: 0.45, tintStrength: 0.6, beatOffset: 0, wishStar: true, constellations: true, dropStorm: true, meteorSpeed: 1, focusCalm: true, goldenStar: true, comet: true, bgRest: true, surprises: true };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
 
   const html = document.documentElement;
-  const CSS_VERSION = 27;
-  window.__snVersion = 'sn-27';
+  const CSS_VERSION = 32;
+  window.__snVersion = 'sn-32';
   // where this script was loaded from (Marketplace: GitHub Pages; manual install: a local file)
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   html.dataset.snLayout = settings.layout;
@@ -30,6 +30,11 @@ html.classList.toggle('sn-glass', !!settings.glass);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const hsl2rgb = (h, s, l) => {
+    const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+  };
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a, 0, 1).toFixed(3)})`;
 
   function color(name, fallback) {
@@ -323,11 +328,12 @@ html.classList.toggle('sn-glass', !!settings.glass);
       return {
         x0: x, y0: y, dx, dy, len, life: len / speed, age: 0,
         width: o.width ?? (fireball ? rand(2.6, 3.4) : rand(1.1, 1.9)),
-        maxTrail: (fireball ? rand(220, 320) : rand(80, 190)) * scale,
+        maxTrail: o.maxTrail || (fireball ? rand(220, 320) : rand(80, 190)) * scale,
+        rainbow: !!o.rainbow, rider: o.rider || null,
         peak: o.peak ?? (fireball ? 1.15 : rand(0.5, 1)),
         flareAt: rand(0.55, 0.8), flareAmp: Math.random() < 0.35 || fireball ? rand(0.3, 0.7) : 0,
         head: o.color ? mix([255, 255, 255], o.color, 0.25) : mix([255, 255, 255], shoot, 0.35), trail,
-        trainLife: o.noTrain ? 0 : fireball ? rand(1.2, 1.8) : rand(0.35, 0.7),
+        trainLife: o.noTrain ? 0 : o.rainbow ? 0.7 : fireball ? rand(1.2, 1.8) : rand(0.35, 0.7),
         pts: [], fireball, fragmented: !fireball, hx: x, hy: y, b: 0, col: o.color || null,
       };
     }
@@ -341,6 +347,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     // slow-PC detection: if meteor frames are consistently slow, draw them at lower resolution
     // (soft glowing streaks look the same, the GPU does far less work)
     let MS = 1, slowFrames = 0, fastFrames = 0, spawnCount = 0;
+    let wishArmed = false, pendingWishFn = null;
     function noteFrame(dtMs) {
       if (MS < 1) return;
       if (dtMs > 26) slowFrames++; else fastFrames++;
@@ -355,6 +362,30 @@ html.classList.toggle('sn-glass', !!settings.glass);
     }
 
     let energy = 0; // 0..1, set by the music reactor
+    // real annual meteor showers: [start month, day], [end month, day], [peak month, day]
+    const SHOWERS = [
+      ['Quadrantids', [12, 28], [1, 12], [1, 3]], ['Lyrids', [4, 14], [4, 30], [4, 22]], ['Eta Aquariids', [4, 19], [5, 28], [5, 6]],
+      ['Perseids', [7, 17], [8, 24], [8, 12]], ['Orionids', [10, 2], [11, 7], [10, 21]], ['Leonids', [11, 6], [11, 30], [11, 17]],
+      ['Geminids', [12, 4], [12, 20], [12, 14]],
+    ];
+    function activeShower(d = new Date()) {
+      const doy = (m, day) => { const t = new Date(d.getFullYear(), m - 1, day); return Math.floor((t - new Date(d.getFullYear(), 0, 0)) / 864e5); };
+      const today = doy(d.getMonth() + 1, d.getDate());
+      for (const [name, s, e, p] of SHOWERS) {
+        let a = doy(s[0], s[1]), b = doy(e[0], e[1]), pk = doy(p[0], p[1]);
+        let t = today;
+        if (a > b) { if (t < a && t <= b) t += 365; b += 365; if (pk < a) pk += 365; } // shower crossing New Year
+        if (t >= a && t <= b) return { name, fromPeak: Math.abs(t - pk) };
+      }
+      return null;
+    }
+    function showerBoost() {
+      if (!settings.surprises) return 1;
+      const s = activeShower();
+      if (!s) return 1;
+      const h = new Date().getHours(), night = h >= 20 || h < 5;
+      return (s.fromPeak === 0 ? 2.6 : s.fromPeak <= 2 ? 1.9 : 1.3) * (night ? 1.15 : 1);
+    }
     let quietUntil = 0;
     const hush = () => { quietUntil = performance.now() + 4000; };
     window.addEventListener('wheel', hush, { passive: true, capture: true });
@@ -363,7 +394,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     function schedule() {
       clearTimeout(timer);
       const playing = html.classList.contains('sn-playing');
-      const mean = (RATES[settings.meteors] || 0) / (1 + 2 * energy) * (playing ? 1 : 2.5); // calmer sky when the music is paused
+      const mean = (RATES[settings.meteors] || 0) / (1 + 2 * energy) * (playing ? 1 : 2.5) / showerBoost(); // calmer when paused; busier on real meteor shower nights
       if (!mean || reduced || settings.lowLag || document.hidden || html.classList.contains('sn-resting')) return; // resting: wake() restarts this
       const wait = clamp(-Math.log(1 - Math.random()) * mean, 350, mean * 3.5);
       timer = setTimeout(() => {
@@ -390,6 +421,16 @@ html.classList.toggle('sn-glass', !!settings.glass);
         m.hx = m.x0 + m.dx * p; m.hy = m.y0 + m.dy * p;
         if (m.trainLife) m.pts.push({ x: m.hx, y: m.hy, at: m.age, b: m.b });
 
+        if (m.rider) {
+          const ang = Math.atan2(m.dy, m.dx), flip = m.dx < 0;
+          const tilt = (flip ? ang - Math.PI : ang) * 0.5 * 180 / Math.PI;
+          m.rider.style.transform = `translate(${(m.hx - m.rider._w / 2).toFixed(1)}px, ${(m.hy - m.rider._h + 8).toFixed(1)}px) rotate(${tilt.toFixed(1)}deg) scaleX(${flip ? -1 : 1})`;
+          m.rider.style.opacity = String(Math.min(1, m.b * 1.4));
+        }
+        if (m.rainbow && Math.random() < 0.95) {
+          const back = rand(8, 70), side = rand(-10, 10), a = Math.atan2(m.dy, m.dx) + Math.PI + rand(-1.2, 1.2);
+          spawn({ x: m.hx - m.dx * back - m.dy * side, y: m.hy - m.dy * back + m.dx * side, dx: Math.cos(a), dy: Math.sin(a), len: rand(14, 36), speed: rand(30, 90), width: 1.3, peak: 1, noTrain: true, color: hsl2rgb(rand(0, 360), 1, 0.7) });
+        }
         if (!m.fragmented && t > 0.72) { // fireballs break apart
           m.fragmented = true;
           const n = 2 + ((Math.random() * 3) | 0);
@@ -406,9 +447,14 @@ html.classList.toggle('sn-glass', !!settings.glass);
         const w = m.width * (0.7 + 0.5 * a);
         const taper = (width, alpha0) => {
           const g = mctx.createLinearGradient(m.hx, m.hy, tx, ty);
+          if (m.rainbow) {
+            const h0 = (performance.now() / 6) % 360;
+            for (let k = 0; k <= 8; k++) g.addColorStop(k / 8, `hsla(${(h0 + k * 42) % 360},100%,66%,${(alpha0 * Math.pow(1 - k / 8, 1.2)).toFixed(3)})`);
+          } else {
           g.addColorStop(0, rgba(m.trail, alpha0));
           g.addColorStop(0.3, rgba(m.trail, alpha0 * 0.45));
           g.addColorStop(1, rgba(m.trail, 0));
+          }
           mctx.fillStyle = g;
           mctx.beginPath();
           mctx.moveTo(m.hx + px * width / 2, m.hy + py * width / 2);
@@ -417,9 +463,12 @@ html.classList.toggle('sn-glass', !!settings.glass);
           mctx.closePath();
           mctx.fill();
         };
-        taper(w * 4, a * 0.12); // soft glow
-        taper(w, a * 0.95);     // core streak
-        const hr = (3 + 4 * a) * (m.fireball ? 1.8 : 1);
+        if (m.rainbow) drawRibbon(m);
+        else {
+          taper(w * 4, a * 0.12); // soft glow
+          taper(w, a * 0.95);     // core streak
+        }
+        const hr = m.rainbow ? 14 + 4 * a : (3 + 4 * a) * (m.fireball ? 1.8 : 1);
         const g = mctx.createRadialGradient(m.hx, m.hy, 0, m.hx, m.hy, hr);
         g.addColorStop(0, rgba(m.head, a));
         g.addColorStop(0.3, rgba(m.head, a * 0.5));
@@ -428,17 +477,62 @@ html.classList.toggle('sn-glass', !!settings.glass);
         mctx.fillRect(m.hx - hr, m.hy - hr, hr * 2, hr * 2);
       }
       // lingering ionized train
-      if (m.trainLife && m.pts.length > 1) {
+      if (m.rainbow && t > 1) drawRibbon(m);
+      if (m.trainLife && m.pts.length > 1 && !m.rainbow) {
         while (m.pts.length && m.age - m.pts[0].at > m.trainLife) m.pts.shift();
         mctx.lineWidth = m.fireball ? 1.6 : 1;
         for (let i = 1; i < m.pts.length; i++) {
           const p0 = m.pts[i - 1], p1 = m.pts[i];
           const al = (m.fireball ? 0.3 : 0.16) * p1.b * (1 - (m.age - p1.at) / m.trainLife);
           if (al <= 0.004) continue;
-          mctx.strokeStyle = rgba(m.trail, al);
+          mctx.strokeStyle = m.rainbow ? `hsla(${(i * 7 + performance.now() / 6) % 360},100%,66%,${al.toFixed(3)})` : rgba(m.trail, al);
           mctx.beginPath(); mctx.moveTo(p0.x, p0.y); mctx.lineTo(p1.x, p1.y); mctx.stroke();
         }
       }
+    }
+
+    // cartoon rainbow ribbon: six bold flat stripes with a white outline, rounded ends and puffy clouds
+    const RIBBON = ['#ff5a5f', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#9775fa'];
+    function drawRibbon(m) {
+      while (m.pts.length && m.age - m.pts[0].at > 1.1) m.pts.shift();
+      const pts = m.pts;
+      if (pts.length < 2) return;
+      const band = 5.5, nx = -m.dy, ny = m.dx;
+      const head = pts[pts.length - 1], tail = pts[0];
+      const op = m.age > m.life ? Math.max(0, 1 - (m.age - m.life) / 0.6) : 1;
+      if (op <= 0) return;
+      mctx.save();
+      mctx.globalCompositeOperation = 'source-over';
+      mctx.lineCap = 'round'; mctx.lineJoin = 'round';
+      const fade = (alpha) => { const g = mctx.createLinearGradient(head.x, head.y, tail.x, tail.y); g.addColorStop(0, alpha(1)); g.addColorStop(0.7, alpha(0.85)); g.addColorStop(1, alpha(0)); return g; };
+      // white cartoon outline
+      mctx.lineWidth = band * RIBBON.length + 5;
+      mctx.strokeStyle = fade((k) => `rgba(255,255,255,${(0.9 * k * op).toFixed(3)})`);
+      mctx.beginPath(); pts.forEach((p, i) => (i ? mctx.lineTo(p.x, p.y) : mctx.moveTo(p.x, p.y))); mctx.stroke();
+      // the six stripes
+      mctx.lineWidth = band + 0.6;
+      RIBBON.forEach((c, k) => {
+        const o = (k - (RIBBON.length - 1) / 2) * band;
+        const rgb = [1, 3, 5].map((s) => parseInt(c.slice(s, s + 2), 16)).join(',');
+        mctx.strokeStyle = fade((f) => `rgba(${rgb},${(f * op).toFixed(3)})`);
+        mctx.beginPath();
+        pts.forEach((p, i) => (i ? mctx.lineTo(p.x + nx * o, p.y + ny * o) : mctx.moveTo(p.x + nx * o, p.y + ny * o)));
+        mctx.stroke();
+      });
+      // puffy clouds popping off the tail
+      m.puffs = m.puffs || [];
+      if (m.age <= m.life && (!m.lastPuff || m.age - m.lastPuff > 0.09)) {
+        m.lastPuff = m.age;
+        const p = pts[Math.floor(pts.length * rand(0, 0.35))];
+        m.puffs.push({ x: p.x + nx * rand(-18, 18), y: p.y + ny * rand(-18, 18), at: m.age, r: rand(5, 9) });
+      }
+      m.puffs = m.puffs.filter((f) => m.age - f.at < 0.9);
+      m.puffs.forEach((f) => {
+        const k = (m.age - f.at) / 0.9, r = f.r * (1 + k * 1.4);
+        mctx.fillStyle = `rgba(255,255,255,${(0.85 * (1 - k) * op).toFixed(3)})`;
+        mctx.beginPath(); mctx.arc(f.x, f.y, r, 0, Math.PI * 2); mctx.arc(f.x + r * 0.9, f.y + r * 0.2, r * 0.75, 0, Math.PI * 2); mctx.arc(f.x - r * 0.8, f.y + r * 0.3, r * 0.65, 0, Math.PI * 2); mctx.fill();
+      });
+      mctx.restore();
     }
 
     function frame(now) {
@@ -451,6 +545,11 @@ html.classList.toggle('sn-glass', !!settings.glass);
       for (let i = meteors.length - 1; i >= 0; i--) {
         const m = meteors[i];
         m.age += dt;
+        if (m.rider && m.age > m.life) { m.rider.remove(); m.rider = null; }
+        if (!m.ended && m.age > m.life) {
+          m.ended = true;
+          if (wishArmed && pendingWishFn && !m.rainbow && !m.col && m.trainLife && !m.fireball) { wishArmed = false; pendingWishFn(m.hx, m.hy); }
+        }
         if (m.age > m.life + m.trainLife) { meteors.splice(i, 1); continue; }
         draw(m);
       }
@@ -703,6 +802,235 @@ html.classList.toggle('sn-glass', !!settings.glass);
     scheduleComet();
     cleanups.push(() => { clearTimeout(cometT); if (cometEl) cometEl.remove(); });
 
+    // ---------- rare sky surprises (all happen on their own, nothing to type or click) ----------
+    const eggOK = () => settings.surprises && !settings.lowLag && !reduced && !document.hidden && !html.classList.contains('sn-resting') && W > 0;
+    const eggEls = new Set();
+    function addEgg(el) { eggEls.add(el); bg.insertBefore(el, meteorCanvas); return el; }
+    function dropEgg(el) { eggEls.delete(el); el.remove(); }
+    const after = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // UFO: glides in, hovers, beams up a star, zips away
+    async function eggUfo() {
+      const el = document.createElement('div');
+      el.className = 'sn-egg sn-ufo';
+      el.innerHTML = '<i class="sn-ufo-beam"></i><i class="sn-ufo-star"></i><div class="sn-ufo-ship"><i class="sn-ufo-dome"></i><i class="sn-ufo-body"></i><b></b><b></b><b></b></div>';
+      addEgg(el);
+      const y = rand(0.08, 0.22) * H, x1 = rand(0.35, 0.7) * W, fromLeft = Math.random() < 0.5;
+      const x0 = fromLeft ? -120 : W + 120, x2 = fromLeft ? W + 160 : -160;
+      const T = (x, yy, s = 1) => `translate(${x}px, ${yy}px) scale(${s})`;
+      await el.animate([{ transform: T(x0, y - 40, 0.8) }, { transform: T(x1, y) }], { duration: 7000, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished;
+      const bob = el.querySelector('.sn-ufo-ship').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-4px)' }], { duration: 900, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+      el.querySelector('.sn-ufo-beam').animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.2 }, { opacity: 0.85, offset: 0.8 }, { opacity: 0 }], { duration: 3600, fill: 'forwards' });
+      await el.querySelector('.sn-ufo-star').animate([{ opacity: 0, transform: 'translate(-50%, 120px) scale(1)' }, { opacity: 1, offset: 0.25, transform: 'translate(-50%, 120px) scale(1)' }, { opacity: 1, offset: 0.85, transform: 'translate(-50%, 18px) scale(.5)' }, { opacity: 0, transform: 'translate(-50%, 10px) scale(.2)' }], { duration: 3600, fill: 'forwards' }).finished;
+      await after(500);
+      bob.cancel();
+      await el.animate([{ transform: T(x1, y) }, { transform: T(x1 + (x2 - x1) * 0.08, y - 10, 0.95), offset: 0.3 }, { transform: T(x2, y - 90, 0.6) }], { duration: 1400, easing: 'cubic-bezier(.6,0,.9,.4)', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // satellite: a steady little light in a straight line, sometimes a brief bright flare
+    async function eggSatellite() {
+      const el = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-sat' }));
+      const fromLeft = Math.random() < 0.5, y0 = rand(0.05, 0.4) * H, y1 = y0 + rand(-0.15, 0.25) * H;
+      const flare = Math.random() < 0.35;
+      const frames = [{ transform: `translate(${fromLeft ? -20 : W + 20}px, ${y0}px)`, opacity: 0 }, { opacity: 0.85, offset: 0.08 }];
+      if (flare) frames.push({ opacity: 0.85, offset: 0.46 }, { opacity: 1, offset: 0.5, filter: 'brightness(4)' }, { opacity: 0.85, offset: 0.54, filter: 'brightness(1)' });
+      frames.push({ opacity: 0.85, offset: 0.92 }, { transform: `translate(${fromLeft ? W + 20 : -20}px, ${y1}px)`, opacity: 0 });
+      await el.animate(frames, { duration: rand(40000, 60000), easing: 'linear', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // supernova: one star flares up bright blue-white, then cools to orange and fades
+    async function eggSupernova() {
+      const el = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-nova', innerHTML: '<i class="sn-nova-hot"></i><i class="sn-nova-cool"></i>' }));
+      el.style.left = rand(0.1, 0.9) * W + 'px'; el.style.top = rand(0.08, 0.6) * H + 'px';
+      el.querySelector('.sn-nova-hot').animate([{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.15)', offset: 0.18 }, { opacity: 0.9, transform: 'scale(1)', offset: 0.35 }, { opacity: 0, transform: 'scale(.8)' }], { duration: 12000, easing: 'ease-out', fill: 'forwards' });
+      await el.querySelector('.sn-nova-cool').animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 0, offset: 0.25 }, { opacity: 0.75, transform: 'scale(1)', offset: 0.5 }, { opacity: 0, transform: 'scale(1.3)' }], { duration: 22000, easing: 'ease-in-out', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // night owl: flies across once after an hour of listening without skipping
+    async function eggOwl() {
+      const el = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-owl', innerHTML: '<svg viewBox="0 0 120 60" aria-hidden="true"><g class="sn-owl-wings"><path d="M60 30 C45 12 22 8 2 16 C18 20 30 26 40 34 C48 32 54 31 60 30Z M60 30 C75 12 98 8 118 16 C102 20 90 26 80 34 C72 32 66 31 60 30Z"/></g><ellipse cx="60" cy="34" rx="9" ry="12"/><circle cx="60" cy="22" r="7"/><path d="M54 17 l2-6 3 5Z M66 17 l-2-6 -3 5Z"/></svg>' }));
+      const y = rand(0.08, 0.25) * H, fromLeft = Math.random() < 0.5;
+      if (!fromLeft) el.firstChild.style.transform = 'scaleX(-1)';
+      el.querySelector('.sn-owl-wings').animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(-0.55)' }], { duration: 420, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+      await el.animate([{ transform: `translate(${fromLeft ? -140 : W + 140}px, ${y}px)` }, { transform: `translate(${W * 0.5}px, ${y - 30}px)`, offset: 0.5 }, { transform: `translate(${fromLeft ? W + 140 : -140}px, ${y + 10}px)` }], { duration: 14000, easing: 'linear', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // Cosmo, the StarryNight bunny astronaut (original pixel art)
+    const COSMO_PAL = { W: '#f4f4f8', w: '#c9cbd6', P: '#ff9ec4', K: '#1b1b2a', G: 'rgba(170,220,255,0.42)', g: 'rgba(230,248,255,0.85)', R: '#e9eef7', r: '#9aa6bd', S: '#e3e9f4', s: '#a9b3c7', Y: '#ffd84a', B: '#6c7a94' };
+    const COSMO_BODY = [
+      '....rRRRRRRRRRr.....',
+      '...rRGGGGGGGgGRr....',
+      '..rRGGWWWWWWWgGRr...',
+      '..rRGWWKWWWKWWGRr...',
+      '..rRGWPWWKWWPWGRr...',
+      '..rRGGWWWWWWWGGRr...',
+      '...rRRGGGGGGGRRr....',
+      '.....SSSSSSSSS......',
+      '...wSSSYSSSSSSw.....',
+      '..WwSSSSSSSSSSwW....',
+      '.....SSSSSSSSS......',
+      '.....sSS...SSs......',
+      '.....BB.....BB......',
+    ];
+    const COSMO_EARS = [
+      ['.......WW...WW......', '.......WP...WP......', '.......WP...WP......', '......WWP..WWP......'],
+      ['...WW...............', '....WPW..WW.........', '.....WPW..WPW.......', '......WPWWWWP.......'],
+    ];
+    function paintCosmo(ears, wave, body) {
+      const rows = ears.concat((body || COSMO_BODY).map((r, i) => (wave && i === 7 ? '.....SSSSSSSSSW.....' : wave && i === 8 ? '...wSSSYSSSSSSwW....' : wave && i === 9 ? '..WwSSSSSSSSSS......' : r)));
+      const px = 4, cv = document.createElement('canvas');
+      cv.width = rows[0].length * px; cv.height = rows.length * px;
+      const c = cv.getContext('2d');
+      rows.forEach((row, y) => [...row].forEach((ch, x) => { const col = COSMO_PAL[ch]; if (col) { c.fillStyle = col; c.fillRect(x * px, y * px, px, px); } }));
+      return cv;
+    }
+    function makeCosmo() {
+      const el = document.createElement('div');
+      el.className = 'sn-egg sn-rider';
+      const a = paintCosmo(COSMO_EARS[0], false), b = paintCosmo(COSMO_EARS[1], true);
+      b.className = 'sn-flap';
+      el.append(a, b);
+      el._w = a.width; el._h = a.height;
+      el.style.width = a.width + 'px'; el.style.height = a.height + 'px'; el.style.opacity = '0';
+      return addEgg(el);
+    }
+    // ---------- Cosmo cameos ----------
+    const COSMO_SLEEP = COSMO_BODY.map((r, i) => (i === 3 ? '..rRGWWwwWWwwWGRr...' : i === 4 ? '..rRGWPWWWWWWPWGRr..'.slice(0, 20) : r));
+    function cosmoSprite(cls, frames) {
+      const el = document.createElement('div');
+      el.className = 'sn-egg sn-rider ' + cls;
+      frames.forEach((cv, i) => { if (i) cv.className = 'sn-flap'; el.appendChild(cv); });
+      el._w = frames[0].width; el._h = frames[0].height;
+      el.style.width = el._w + 'px'; el.style.height = el._h + 'px';
+      return addEgg(el);
+    }
+    // 1) floating slowly across the sky, gently tumbling
+    async function cosmoFloat() {
+      const el = cosmoSprite('sn-cosmo-float', [paintCosmo(COSMO_EARS[0], false), paintCosmo(COSMO_EARS[1], true)]);
+      const ltr = Math.random() < 0.5, y0 = rand(0.12, 0.45) * H, y1 = y0 + rand(-0.1, 0.1) * H;
+      const x0 = ltr ? -100 : W + 100, x1 = ltr ? W + 100 : -100, spin = (ltr ? 1 : -1) * rand(200, 320);
+      await el.animate([
+        { transform: `translate(${x0}px, ${y0}px) rotate(0deg)`, opacity: 0 },
+        { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.92 },
+        { transform: `translate(${x1}px, ${y1}px) rotate(${spin}deg)`, opacity: 0 },
+      ], { duration: rand(26000, 34000), easing: 'linear', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // 2) peeking out from behind the vinyl and waving
+    async function cosmoWave() {
+      const v = document.querySelector('[data-testid="now-playing-bar"] [data-testid="cover-art-button"] img, .sn-zen-cover, .sn-dock-cover');
+      const r = v && v.getBoundingClientRect();
+      if (!r || r.width < 30) return cosmoFloat();
+      const el = cosmoSprite('sn-cosmo-wave', [paintCosmo(COSMO_EARS[0], false), paintCosmo(COSMO_EARS[0], true)]);
+      el.classList.add('sn-fastwave');
+      const left = r.left < W / 2 ? false : true; // peek out on the side with more room
+      const cx = left ? r.left + r.width * 0.15 : r.right - r.width * 0.15, cy = r.bottom - r.height * 0.25;
+      const hidden = `translate(${cx - el._w / 2}px, ${cy - el._h / 2}px) rotate(0deg)`;
+      const out = `translate(${cx - el._w / 2 + (left ? -48 : 48)}px, ${cy - el._h / 2 - 22}px) rotate(${left ? -14 : 14}deg)`;
+      await el.animate([{ transform: hidden }, { transform: out }], { duration: 700, easing: 'cubic-bezier(.3,1.5,.6,1)', fill: 'forwards' }).finished;
+      await after(3200);
+      await el.animate([{ transform: out }, { transform: hidden }], { duration: 600, easing: 'ease-in', fill: 'forwards' }).finished;
+      dropEgg(el);
+    }
+    // 3) napping on a constellation star, with little z's floating up
+    function cosmoNap(cv) {
+      const stars = cv && cv._stars;
+      if (!stars || !stars.length) return;
+      const [sx, sy] = stars[Math.floor(Math.random() * stars.length)];
+      const el = cosmoSprite('sn-cosmo-nap', [paintCosmo(COSMO_EARS[1], false, COSMO_SLEEP)]);
+      el.style.transform = `translate(${sx - el._w / 2}px, ${sy - el._h + 6}px) scale(0.75)`;
+      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 20000, fill: 'forwards' }).finished.then(() => dropEgg(el));
+      for (let i = 0; i < 6; i++) setTimeout(() => {
+        if (!el.isConnected) return;
+        const z = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-z', textContent: 'z' }));
+        z.style.left = sx + 10 + 'px'; z.style.top = sy - el._h * 0.8 + 'px';
+        z.animate([{ transform: 'translate(0,0) scale(.7)', opacity: 0 }, { opacity: 0.9, offset: 0.2 }, { transform: `translate(${rand(10, 22)}px, -38px) scale(1.2)`, opacity: 0 }], { duration: 2600, easing: 'ease-out', fill: 'forwards' }).finished.then(() => dropEgg(z));
+      }, 1500 + i * 2500);
+    }
+    function cosmoCameo() { (Math.random() < 0.5 ? cosmoFloat : cosmoWave)(); }
+
+    // ---------- shooting star wishes: a sparkly word left behind where a shooting star fades ----------
+    const WISH_WORDS = ['dream', 'shine', 'wish', 'glow', 'hope', 'wonder', 'believe', 'drift', 'sparkle', 'breathe'];
+    function showWish(x, y) {
+      const word = WISH_WORDS[Math.floor(Math.random() * WISH_WORDS.length)];
+      const el = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-wish' }));
+      [...word].forEach((ch) => { const s = document.createElement('span'); s.textContent = ch; el.appendChild(s); });
+      el.style.left = Math.max(20, Math.min(W - 200, x - 50)) + "px";
+      el.style.top = Math.max(20, Math.min(H - 60, y - 14)) + 'px';
+      [...el.children].forEach((s, i) => s.animate([{ opacity: 0, transform: 'translateY(4px) scale(.6)', filter: 'blur(3px)' }, { opacity: 1, transform: 'translateY(0) scale(1)', filter: 'blur(0)', offset: 0.35 }, { opacity: 1, offset: 0.7 }, { opacity: 0, transform: 'translateY(-6px)', filter: 'blur(2px)' }], { duration: 4200, delay: i * 90, easing: 'ease-out', fill: 'forwards' }));
+      setTimeout(() => dropEgg(el), 4200 + word.length * 90 + 100);
+    }
+    pendingWishFn = showWish;
+
+    // rainbow meteor: a big slow meteor whose tail flows through the whole spectrum, shedding rainbow sparkles
+    function eggRainbow() {
+      const ltr = Math.random() < 0.5, ang = rand(0.12, 0.3);
+      spawn({ rainbow: true, rider: makeCosmo(), x: ltr ? -60 : W + 60, y: rand(0.08, 0.32) * H, dx: (ltr ? 1 : -1) * Math.cos(ang), dy: Math.sin(ang),
+        len: W * 1.15, speed: rand(430, 520) * clamp(Math.hypot(W, H) / 2200, 0.7, 1.3), width: 6.5, peak: 1.25, maxTrail: rand(620, 760) });
+    }
+    // songs about the sky get a little burst of shooting stars
+    const SPACE_RE = /(?:^|[^a-z])(star(?!t|e)|moon|sky|skies|space|galax|night|midnight|comet|meteor|aurora|planet|cosm|universe|nebula|orbit|lunar|stellar|astronaut|rocket|supernova|constellation)/i;
+    function eggSpaceSong() {
+      for (let i = 0; i < 4; i++) setTimeout(() => spawn({ x: rand(0.2, 1) * W, y: rand(0, 0.4) * H, peak: 1.1 }), 300 + i * rand(200, 450));
+    }
+    // midnight: the aurora briefly turns a rare pink-red
+    function eggMidnight() {
+      if (!aOn) return;
+      const cs = html.style, a1 = cs.getPropertyValue('--sn-aur1'), a2 = cs.getPropertyValue('--sn-aur2');
+      cs.setProperty('--sn-aur1', '255,95,175'); cs.setProperty('--sn-aur2', '255,70,90'); paintAurora();
+      setTimeout(() => { a1 ? cs.setProperty('--sn-aur1', a1) : cs.removeProperty('--sn-aur1'); a2 ? cs.setProperty('--sn-aur2', a2) : cs.removeProperty('--sn-aur2'); paintAurora(); }, 90000);
+    }
+    // New Year: fireworks made of shooting stars
+    function eggNewYear() {
+      const cols = [[255, 210, 90], [255, 120, 200], [120, 220, 255], [150, 255, 160], [255, 255, 255]];
+      for (let k = 0; k < 7; k++) setTimeout(() => {
+        const cx = rand(0.2, 0.8) * W, cy = rand(0.12, 0.4) * H, col = cols[k % cols.length], n = 14;
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rand(-0.1, 0.1); spawn({ x: cx, y: cy, dx: Math.cos(a), dy: Math.sin(a), len: rand(70, 140), speed: rand(180, 260), width: 1.3, peak: 1, color: col }); }
+      }, k * 1300);
+    }
+    // the dice: checked once a minute
+    let listenSec = 0, owlShown = false, lastMidnight = '', songWatch = '';
+    const eggTick = setInterval(() => {
+      if (!eggOK()) return;
+      const P = window.Spicetify && Spicetify.Player;
+      let playing = false; try { playing = !!(P && P.isPlaying && P.isPlaying()); } catch (e) {}
+      if (playing) listenSec += 60;
+      if (!owlShown && listenSec >= 3600) { owlShown = true; eggOwl(); }
+      const now = new Date(), key = now.toDateString();
+      if (now.getHours() === 0 && now.getMinutes() === 0 && lastMidnight !== key) { lastMidnight = key; eggMidnight(); }
+      const r = Math.random();
+      if (r < 1 / 150) eggUfo();
+      else if (r < 1 / 150 + 1 / 240) eggSupernova();
+      else if (r < 1 / 150 + 1 / 240 + 1 / 40) eggSatellite();
+      else if (r < 1 / 150 + 1 / 240 + 1 / 40 + 1 / 180) eggRainbow();
+      else if (r < 1 / 150 + 1 / 240 + 1 / 40 + 1 / 180 + 1 / 90) cosmoCameo();
+      if (Math.random() < 1 / 45) wishArmed = true; // the next shooting star leaves a word
+    }, 60000);
+    // New Year's midnight, exactly on time (only armed in the last day of the year)
+    let nyT = 0;
+    (function armNewYear() {
+      const now = new Date(), ny = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0), ms = ny - now;
+      if (ms > 0 && ms < 864e5) nyT = setTimeout(() => { if (eggOK()) eggNewYear(); }, ms);
+    })();
+    // skipping resets the night-owl timer; space songs get their burst
+    const hookEggs = () => {
+      const P = window.Spicetify && Spicetify.Player;
+      if (!P || !P.addEventListener) return setTimeout(hookEggs, 500);
+      let lastProg = 0, lastDur = 0;
+      setInterval(() => { try { lastProg = P.getProgress() || 0; lastDur = P.getDuration() || 0; } catch (e) {} }, 2000);
+      P.addEventListener('songchange', () => {
+        if (lastDur && lastDur - lastProg > 8000) listenSec = 0; // skipped before the end
+        setTimeout(() => {
+          try {
+            const it = P.data && (P.data.item || P.data.track); const title = it && (it.name || (it.metadata && it.metadata.title)) || '';
+            if (title && title !== songWatch) { songWatch = title; if (eggOK() && SPACE_RE.test(title)) eggSpaceSong(); }
+          } catch (e) {}
+        }, 1500);
+      });
+    };
+    hookEggs();
+    cleanups.push(() => { clearInterval(eggTick); clearTimeout(nyT); eggEls.forEach((e) => e.remove()); });
+
     // ---------- constellations: real star patterns that slowly fade in and out ----------
     const CONSTS = [
       { name: 'Orion', s: [[0, 0], [0.75, 0.1], [0.25, 0.75], [0.38, 0.7], [0.5, 0.65], [0.2, 1.3], [0.85, 1.25], [0.4, -0.25]], e: [[7, 0], [7, 1], [0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6]] },
@@ -728,7 +1056,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const cv = document.createElement('canvas');
       cv.className = 'sn-const';
       cv.width = Math.round(cw * DPR); cv.height = Math.round(ch * DPR);
-      cv.style.cssText = `width:${cw}px;height:${ch}px;left:${Math.round(rand(0.06 * W, Math.max(0.06 * W, 0.9 * W - cw)))}px;top:${Math.round(rand(0.05 * H, Math.max(0.05 * H, 0.45 * H - ch)))}px`;
+      const cL = Math.round(rand(0.06 * W, Math.max(0.06 * W, 0.9 * W - cw))), cT = Math.round(rand(0.05 * H, Math.max(0.05 * H, 0.45 * H - ch)));
+      cv.style.cssText = `width:${cw}px;height:${ch}px;left:${cL}px;top:${cT}px`;
       const ctx = cv.getContext('2d');
       ctx.scale(DPR, DPR);
       const starC = color('star', [255, 255, 255]), glowC = color('star-glow', [255, 255, 255]);
@@ -756,6 +1085,8 @@ html.classList.toggle('sn-glass', !!settings.glass);
       bg.insertBefore(cv, meteorCanvas);
       const anim = cv.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 30000, easing: 'ease-in-out', fill: 'forwards' });
       anim.onfinish = () => { if (constEl === cv) clearConst(); scheduleConst(); };
+      cv._stars = pts.map(([x, y]) => [cL + x, cT + y]);
+      if (Math.random() < 0.2) setTimeout(() => { if (constEl === cv && eggOK()) cosmoNap(cv); }, 4500);
     }
     const applyConst = () => { if (!settings.constellations || settings.lowLag) { clearConst(); } scheduleConst(settings.constellations ? 15000 : null); };
     scheduleConst(15000);
@@ -857,7 +1188,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       bg.remove();
     });
 
-    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, dropsInfo: () => audio.drops.map((t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')).join(', ') || 'none found', react: applyReactBase, aurora: applyAurora, storm: meteorStorm, golden: goldenStar, comet: showComet, consts: applyConst, spawned: () => spawnCount, showConst: showConstellation, perfInfo: () => (MS < 1 ? 'slow PC: light shooting stars' : 'normal'), audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
+    return { redraw: drawStars, reschedule: schedule, retwinkle: buildTwinkles, retint: () => { tintKey = ''; tintFromAlbum(); }, dropsInfo: () => audio.drops.map((t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')).join(', ') || 'none found', react: applyReactBase, aurora: applyAurora, storm: meteorStorm, golden: goldenStar, eggs: { 'cosmo-float': cosmoFloat, 'cosmo-wave': cosmoWave, 'cosmo-nap': () => { showConstellation(); setTimeout(() => cosmoNap(constEl), 5000); }, wish: () => { wishArmed = true; spawn({ fireball: false }); }, rainbow: eggRainbow, ufo: eggUfo, satellite: eggSatellite, supernova: eggSupernova, owl: eggOwl, spacesong: eggSpaceSong, midnight: eggMidnight, newyear: eggNewYear }, shower: (d) => activeShower(d ? new Date(d) : new Date()), comet: showComet, consts: applyConst, spawned: () => spawnCount, showConst: showConstellation, perfInfo: () => (MS < 1 ? 'slow PC: light shooting stars' : 'normal'), audioInfo: () => audio.status, tintInfo: () => ({ albumSky: settings.albumSky, colorExtractor: !!(window.Spicetify && Spicetify.colorExtractor), lastTint, lastTintError, tintKey }), spawn };
   }
 
   // ---------- right panel collapse detection ----------
@@ -1610,6 +1941,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       { key: 'wishStar', type: 'toggle', label: 'Wish star on song change' },
       { key: 'goldenStar', type: 'toggle', label: 'Golden star when you like a song' },
       { key: 'comet', type: 'toggle', label: 'Rare comet', hint: 'Drifts slowly across the sky about every 20 minutes' },
+      { key: 'surprises', type: 'toggle', label: 'Rare sky surprises', hint: 'Little secrets that show up on their own now and then' },
       { key: 'albumSky', type: 'toggle', label: 'Sky follows album colours' },
       { key: 'tintStrength', type: 'range', label: 'Album colour strength', min: 0, max: 1.2, step: 0.05 },
     ] },
@@ -1707,7 +2039,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
           || (row.key === 'meteorSpeed' || row.key === 'focusCalm') && settings.meteors === 'off'
           || row.key === 'tintStrength' && !settings.albumSky
           || (row.key === 'beatStrength' || row.key === 'beatOffset') && !settings.reactive
-          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset', 'constellations', 'wishStar', 'dropStorm', 'meteorSpeed', 'focusCalm', 'goldenStar', 'comet'].includes(row.key);
+          || settings.lowLag && ['meteors', 'aurora', 'reactive', 'beatStrength', 'beatOffset', 'constellations', 'wishStar', 'dropStorm', 'meteorSpeed', 'focusCalm', 'goldenStar', 'comet', 'surprises'].includes(row.key);
         r.classList.toggle('sn-dim', !!off);
       });
     }
@@ -1765,12 +2097,14 @@ html.classList.toggle('sn-glass', !!settings.glass);
     storm() { sky && sky.storm(); },
     golden() { sky && sky.golden(); },
     comet() { sky && sky.comet(); },
+    showerOn(d) { return sky ? sky.shower(d) : null; },
+    egg(name) { const f = sky && sky.eggs[name]; if (f) f(); else return 'eggs: ' + (sky ? Object.keys(sky.eggs).join(', ') : ''); },
     meteor(fireball) { sky && sky.spawn(fireball ? { fireball: true } : {}); },
     get settings() { return { ...settings }; },
     perfCheck() { openPerfCheck(); },
     debug() {
       const info = {
-        version: 'sn-27', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-32', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),

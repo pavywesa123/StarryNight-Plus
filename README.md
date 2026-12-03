@@ -30,6 +30,7 @@ END SCREENSHOTS -->
 - **Rare comet**: about every 20 minutes, a comet with a glowing head and a long tail drifts slowly across the sky.
 - **Wish star**: every time the song changes, a bright shooting star streaks across in the new album's colour.
 - **Constellations**: real constellations like Orion, the Big Dipper and Cassiopeia now and then fade into the sky with their names, then fade away.
+- **Secrets**: the sky hides a few rare surprises. Keep watching. ✦
 - **A real starfield**: hundreds of stars in natural colours, a faint Milky Way, and a few bright twinkling stars with little light spikes.
 
 ### The player
@@ -77,7 +78,7 @@ Click your **profile picture** (top right of Spotify), then **StarryNight settin
 |---|---|
 | **Quick presets** | Chill · Balanced · Party · Light (for weaker PCs), one click sets everything |
 | **Layout** | Player style · Auto-hide center bar · Glass blur |
-| **Sky** | Shooting stars (Off / Calm / Normal / Shower) · Shooting star speed · Calm while you scroll or type · Aurora · Milky Way glow · Constellations · Wish star · Golden star · Rare comet · Sky follows album colours · Album colour strength |
+| **Sky** | Shooting stars (Off / Calm / Normal / Shower) · Shooting star speed · Calm while you scroll or type · Aurora · Milky Way glow · Constellations · Wish star · Golden star · Rare comet · Rare sky surprises · Sky follows album colours · Album colour strength |
 | **Music** | Stars react to the beat · Meteor storm on the drop · Beat effect strength · Beat timing |
 | **Performance** | Rest while in another app · Low-lag mode |
 
