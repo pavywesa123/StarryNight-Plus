@@ -16,8 +16,8 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
 
   const html = document.documentElement;
-  const CSS_VERSION = 32;
-  window.__snVersion = 'sn-32';
+  const CSS_VERSION = 33;
+  window.__snVersion = 'sn-33';
   // where this script was loaded from (Marketplace: GitHub Pages; manual install: a local file)
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   html.dataset.snLayout = settings.layout;
@@ -802,7 +802,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     scheduleComet();
     cleanups.push(() => { clearTimeout(cometT); if (cometEl) cometEl.remove(); });
 
-    // ---------- rare sky surprises (all happen on their own, nothing to type or click) ----------
+    // ---------- rare sky surprises (all happen on their own; only Cosmo reacts if you click him) ----------
     const eggOK = () => settings.surprises && !settings.lowLag && !reduced && !document.hidden && !html.classList.contains('sn-resting') && W > 0;
     const eggEls = new Set();
     function addEgg(el) { eggEls.add(el); bg.insertBefore(el, meteorCanvas); return el; }
@@ -884,6 +884,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       rows.forEach((row, y) => [...row].forEach((ch, x) => { const col = COSMO_PAL[ch]; if (col) { c.fillStyle = col; c.fillRect(x * px, y * px, px, px); } }));
       return cv;
     }
+    const cosmos = new Set();
     function makeCosmo() {
       const el = document.createElement('div');
       el.className = 'sn-egg sn-rider';
@@ -892,6 +893,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       el.append(a, b);
       el._w = a.width; el._h = a.height;
       el.style.width = a.width + 'px'; el.style.height = a.height + 'px'; el.style.opacity = '0';
+      cosmos.add(el);
       return addEgg(el);
     }
     // ---------- Cosmo cameos ----------
@@ -902,6 +904,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       frames.forEach((cv, i) => { if (i) cv.className = 'sn-flap'; el.appendChild(cv); });
       el._w = frames[0].width; el._h = frames[0].height;
       el.style.width = el._w + 'px'; el.style.height = el._h + 'px';
+      cosmos.add(el);
       return addEgg(el);
     }
     // 1) floating slowly across the sky, gently tumbling
@@ -909,11 +912,11 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const el = cosmoSprite('sn-cosmo-float', [paintCosmo(COSMO_EARS[0], false), paintCosmo(COSMO_EARS[1], true)]);
       const ltr = Math.random() < 0.5, y0 = rand(0.12, 0.45) * H, y1 = y0 + rand(-0.1, 0.1) * H;
       const x0 = ltr ? -100 : W + 100, x1 = ltr ? W + 100 : -100, spin = (ltr ? 1 : -1) * rand(200, 320);
-      await el.animate([
+      await (el._anim = el.animate([
         { transform: `translate(${x0}px, ${y0}px) rotate(0deg)`, opacity: 0 },
         { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.92 },
         { transform: `translate(${x1}px, ${y1}px) rotate(${spin}deg)`, opacity: 0 },
-      ], { duration: rand(26000, 34000), easing: 'linear', fill: 'forwards' }).finished;
+      ], { duration: rand(26000, 34000), easing: 'linear', fill: 'forwards' })).finished;
       dropEgg(el);
     }
     // 2) peeking out from behind the vinyl and waving
@@ -939,14 +942,76 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const [sx, sy] = stars[Math.floor(Math.random() * stars.length)];
       const el = cosmoSprite('sn-cosmo-nap', [paintCosmo(COSMO_EARS[1], false, COSMO_SLEEP)]);
       el.style.transform = `translate(${sx - el._w / 2}px, ${sy - el._h + 6}px) scale(0.75)`;
-      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 20000, fill: 'forwards' }).finished.then(() => dropEgg(el));
+      el._nap = true;
+      el._anim = el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 20000, fill: 'forwards' });
+      el._anim.finished.then(() => dropEgg(el), () => {});
       for (let i = 0; i < 6; i++) setTimeout(() => {
-        if (!el.isConnected) return;
+        if (!el.isConnected || !el._nap) return;
         const z = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-z', textContent: 'z' }));
         z.style.left = sx + 10 + 'px'; z.style.top = sy - el._h * 0.8 + 'px';
         z.animate([{ transform: 'translate(0,0) scale(.7)', opacity: 0 }, { opacity: 0.9, offset: 0.2 }, { transform: `translate(${rand(10, 22)}px, -38px) scale(1.2)`, opacity: 0 }], { duration: 2600, easing: 'ease-out', fill: 'forwards' }).finished.then(() => dropEgg(z));
       }, 1500 + i * 2500);
     }
+    // click Cosmo: he does a happy flip and little hearts pop out (clicks on buttons, songs etc. are never touched)
+    const UI_SEL = 'button, a, input, textarea, select, img, [role="button"], [role="row"], [role="link"], [role="slider"], [role="menuitem"], [role="tab"], [draggable="true"], [contenteditable="true"]';
+    function cosmoAt(x, y, target) {
+      if (!cosmos.size) return null;
+      if (target && target.closest && target.closest(UI_SEL)) return null;
+      for (const el of cosmos) {
+        if (!el.isConnected) { cosmos.delete(el); continue; }
+        if (parseFloat(getComputedStyle(el).opacity) < 0.3) continue;
+        const r = el.getBoundingClientRect(), pad = 8;
+        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) return el;
+      }
+      return null;
+    }
+    function cosmoHearts(el) {
+      const r = el.getBoundingClientRect(), b = bg.getBoundingClientRect();
+      const cx = r.left - b.left + r.width / 2, cy = r.top - b.top + r.height * 0.35;
+      for (let i = 0; i < 7; i++) {
+        const h = addEgg(Object.assign(document.createElement('div'), { className: 'sn-egg sn-cheart' + (i % 3 === 2 ? ' sn-spark' : ''), textContent: i % 3 === 2 ? '\u2726' : '\u2665' }));
+        h.style.left = cx + 'px'; h.style.top = cy + 'px';
+        const a = -Math.PI / 2 + rand(-1.1, 1.1), d = rand(26, 52);
+        h.animate([{ transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 }, { opacity: 1, offset: 0.2 },
+          { transform: `translate(calc(-50% + ${(Math.cos(a) * d).toFixed(1)}px), calc(-50% + ${(Math.sin(a) * d - 14).toFixed(1)}px)) scale(1)`, opacity: 0 }],
+          { duration: rand(900, 1300), delay: i * 40, easing: 'ease-out', fill: 'forwards' }).finished.then(() => dropEgg(h));
+      }
+    }
+    function cosmoPoke(el) {
+      const now = performance.now();
+      if (el._poked && now - el._poked < 900) return;
+      el._poked = now;
+      if (el._nap) { // wakes up, waves hello, then drifts off
+        el._nap = false;
+        el.classList.remove('sn-cosmo-nap'); el.classList.add('sn-fastwave');
+        const a = paintCosmo(COSMO_EARS[0], false), w = paintCosmo(COSMO_EARS[0], true);
+        w.className = 'sn-flap'; el.replaceChildren(a, w);
+        if (el._anim) el._anim.cancel();
+        el.style.opacity = '1';
+        el._anim = el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 3200, fill: 'forwards' });
+        el._anim.finished.then(() => dropEgg(el), () => {});
+      }
+      [...el.children].forEach((cv) => cv.animate([
+        { transform: 'translateY(0) rotate(0deg)' }, { transform: 'translateY(-16px) rotate(180deg)', offset: 0.45 },
+        { transform: 'translateY(0) rotate(360deg)' }], { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' }));
+      cosmoHearts(el);
+      if (el.classList.contains('sn-cosmo-float') && el._anim) el._anim.playbackRate = 2.5; // zooms off happily
+    }
+    const onCosmoDown = (e) => {
+      if (!cosmos.size || e.button !== 0) return;
+      const el = cosmoAt(e.clientX, e.clientY, e.target);
+      if (el) cosmoPoke(el);
+    };
+    let hoverRaf = 0, hoverXY = null;
+    const onCosmoMove = (e) => {
+      if (!cosmos.size && !html.classList.contains('sn-cosmo-hover')) return;
+      hoverXY = [e.clientX, e.clientY, e.target];
+      if (!hoverRaf) hoverRaf = requestAnimationFrame(() => { hoverRaf = 0; html.classList.toggle('sn-cosmo-hover', !!cosmoAt(...hoverXY)); });
+    };
+    document.addEventListener('pointerdown', onCosmoDown, true);
+    document.addEventListener('mousemove', onCosmoMove, { passive: true, capture: true });
+    cleanups.push(() => { document.removeEventListener('pointerdown', onCosmoDown, true); document.removeEventListener('mousemove', onCosmoMove, true); html.classList.remove('sn-cosmo-hover'); });
+
     function cosmoCameo() { (Math.random() < 0.5 ? cosmoFloat : cosmoWave)(); }
 
     // ---------- shooting star wishes: a sparkly word left behind where a shooting star fades ----------
@@ -1003,7 +1068,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       else if (r < 1 / 150 + 1 / 240) eggSupernova();
       else if (r < 1 / 150 + 1 / 240 + 1 / 40) eggSatellite();
       else if (r < 1 / 150 + 1 / 240 + 1 / 40 + 1 / 180) eggRainbow();
-      else if (r < 1 / 150 + 1 / 240 + 1 / 40 + 1 / 180 + 1 / 90) cosmoCameo();
+      else if (r < 1 / 150 + 1 / 240 + 1 / 40 + 1 / 180 + 1 / 200) cosmoCameo();
       if (Math.random() < 1 / 45) wishArmed = true; // the next shooting star leaves a word
     }, 60000);
     // New Year's midnight, exactly on time (only armed in the last day of the year)
@@ -1086,7 +1151,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
       const anim = cv.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 30000, easing: 'ease-in-out', fill: 'forwards' });
       anim.onfinish = () => { if (constEl === cv) clearConst(); scheduleConst(); };
       cv._stars = pts.map(([x, y]) => [cL + x, cT + y]);
-      if (Math.random() < 0.2) setTimeout(() => { if (constEl === cv && eggOK()) cosmoNap(cv); }, 4500);
+      if (Math.random() < 0.08) setTimeout(() => { if (constEl === cv && eggOK()) cosmoNap(cv); }, 4500);
     }
     const applyConst = () => { if (!settings.constellations || settings.lowLag) { clearConst(); } scheduleConst(settings.constellations ? 15000 : null); };
     scheduleConst(15000);
@@ -2104,7 +2169,7 @@ html.classList.toggle('sn-glass', !!settings.glass);
     perfCheck() { openPerfCheck(); },
     debug() {
       const info = {
-        version: 'sn-32', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
+        version: 'sn-33', layout: settings.layout, errors: window.__snErrors || [], rootFound: !!document.querySelector('.Root__top-container'),
         sky: sky ? sky.tintInfo() : 'sky not built',
         coversFound: document.querySelectorAll(SPIN_SEL).length,
         spinAnimations: spinAnims().map((a) => a.playState + ' x' + a.playbackRate),

@@ -1,5 +1,5 @@
 /* version marker: theme.js checks this to know the CSS is current */
-.sn-css-v32 { --sn-css: 32; }
+.sn-css-v33 { --sn-css: 33; }
 
 .os-scrollbar {
   --os-handle-border-radius: 16px !important;
@@ -1225,3 +1225,6 @@ ul[role="menu"] {
 .sn-wish { display: flex; gap: 3px; font: 600 23px/1 inherit; font-family: inherit; letter-spacing: 0.14em; text-transform: lowercase;
   color: #fff8e6; text-shadow: 0 0 6px rgba(255, 236, 180, 0.95), 0 0 16px rgba(255, 210, 130, 0.6); white-space: nowrap; }
 .sn-wish span { display: inline-block; opacity: 0; }
+.sn-cheart { font: 700 16px/1 sans-serif; color: #ff9ec4; text-shadow: 0 0 6px rgba(255, 150, 200, 0.8); opacity: 0; }
+.sn-cheart.sn-spark { color: #fff4c2; font-size: 13px; text-shadow: 0 0 6px rgba(255, 230, 150, 0.9); }
+html.sn-cosmo-hover, html.sn-cosmo-hover body * { cursor: pointer !important; }
